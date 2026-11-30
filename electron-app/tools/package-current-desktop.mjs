@@ -20,7 +20,7 @@ const activePets = Object.keys(expectedCatalog.animals).filter(id => !expectedCa
 assert.deepEqual(activePets.sort(), Object.keys(require('../electron/pet-model.js').ANIMALS).sort());
 assert.equal(expectedCatalog.animals['operator-rabbit'].retired, true);
 const directories = ['electron', 'src', 'assets', 'vendor', 'robot-voice'];
-const baselineTag = 'v3.19.0';
+const baselineTag = 'v3.20.0';
 function walk(folder) {
   return fs.readdirSync(path.join(root, folder), { withFileTypes: true }).flatMap(entry => {
     const file = `${folder}/${entry.name}`;

@@ -2,7 +2,7 @@
 
 Windows / macOS 桌面常驻的磨砂玻璃笔记与待办应用。
 
-当前版本 **v3.20.0**：[下载安装包](https://github.com/TristonLeiCheng/DanceMonkey/releases/tag/v3.20.0) · [本次完整更新记录](../docs/releases/v3.20.0.md)。
+当前版本 **v3.21.0**：[下载安装包](https://github.com/TristonLeiCheng/DanceMonkey/releases/tag/v3.21.0) · [本次完整更新记录](../docs/releases/v3.21.0.md)。
 
 ## 预览
 

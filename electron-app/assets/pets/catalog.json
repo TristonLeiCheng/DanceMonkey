@@ -135,7 +135,7 @@
       "darwin"
     ],
     "files": {
-      "electron/main.js": "f8e897cce79d3da32edc4f74b882237c84691a525f2ce6bf1eb226a4b20dda66",
+      "electron/main.js": "c58e68d98c8ee02605ecfc560728fe50ca06d7487ebbaf34573d4520769b4567",
       "electron/desktop-pet.js": "d5b46a16d7594603fd0167e5f05332edd1ad6026da08f0c733e92df8ab6780da",
       "electron/pet-motion.js": "4d1c715cceb95459198c0326ac9f776a665582584a3522217407f5807151103f",
       "electron/pet-carry.js": "7a0e1d0a9bdd4b8dba8a220bcaf4f082b42dd847a4bd23d5742b309730b6d758",

@@ -143,6 +143,7 @@ try {
   await waitFor(() => evaluate(`Boolean(document.querySelector('[data-action="home-open"][data-path="编辑器验收.md"]'))`), {process:electron});
   await evaluate(`document.querySelector('[data-action="home-open"][data-path="编辑器验收.md"]').click()`);
   await waitFor(() => evaluate(`Boolean(document.querySelector('.ws-live-editor .cm-content'))`), {process:electron});
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ws-live-editor .cm-content')).backgroundColor`), 'rgba(0, 0, 0, 0)', 'workspace editor keeps selections visible');
   assert.equal((await targets()).filter(item => item.url.endsWith('#document')).length, 0);
   assert.equal(await evaluate(`document.querySelectorAll('.md-formatbar button').length`), 14);
   assert.equal(await evaluate(`document.querySelector('[data-action="open-local-md"]').textContent.trim()`), '');
@@ -170,6 +171,15 @@ try {
   await send('Runtime.enable');
   const live = await evaluate(`({mode:document.querySelector('.note-body').dataset.mode,h1:document.querySelector('.md-h1')?.textContent,strong:document.querySelector('.md-strong')?.textContent,code:document.querySelector('.md-code-block')?.textContent})`);
   assert.equal(live.mode, 'live'); assert.equal(live.h1, '独立 Markdown 编辑器'); assert.equal(live.strong, '加粗');
+  // Selections and the cursor must be visible: CodeMirror paints the selection behind
+  // the text layer, so .cm-content must stay transparent; the cursor is 2px text color.
+  await evaluate(`(()=>{const v=document.querySelector('.cm-content');v.focus();const r=document.createRange();r.selectNodeContents(v.querySelector('.cm-line'));getSelection().removeAllRanges();getSelection().addRange(r);return true;})()`);
+  await waitFor(() => evaluate(`document.querySelectorAll('.cm-selectionBackground').length > 0`), {process:electron});
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.cm-content')).backgroundColor`), 'rgba(0, 0, 0, 0)');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.cm-selectionBackground')).backgroundColor`), 'rgba(120, 155, 230, 0.3)');
+  await evaluate(`(()=>{getSelection().collapseToEnd();return true;})()`);
+  await waitFor(() => evaluate(`Boolean(document.querySelector('.cm-cursor'))`), {process:electron});
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.cm-cursor')).borderLeftWidth`), '2px');
   assert.equal(await evaluate(`Boolean(document.querySelector('.note-start-error'))`), false);
   assert.equal(fs.readFileSync(path.join(activeRoot,'编辑器验收.md'),'utf8'), sample);
   assert.equal(await evaluate(`Boolean(document.querySelector('.note-footer .note-file-path')) && !document.querySelector('.note-toolbar [title*="编辑器验收.md"]')`), true);

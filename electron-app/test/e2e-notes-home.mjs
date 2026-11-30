@@ -209,7 +209,7 @@ try {
   await evaluate(`${appearanceRow(appearancePath)}.querySelector('[data-action="tree-open"]').click()`);
   await waitFor(() => evaluate(`document.querySelector('.ws-note-appearance-button')?.textContent==='👩🏽‍💻'`), {process:electron});
   await checkSidebar();
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ws-editor-area .cm-content')).backgroundColor`), 'rgb(244, 233, 221)');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ws-editor-area .cm-editor')).backgroundColor`), 'rgb(244, 233, 221)');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ws-editor-area .cm-content')).color`), 'rgb(187, 119, 204)');
   await evaluate(`document.querySelector('[data-action="view"][data-value="preview"]').click()`);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ws-preview h1')).color`), 'rgb(187, 119, 204)');
@@ -238,7 +238,7 @@ try {
   await switchTo(decoratedDocument);
   await waitFor(() => evaluate(`document.querySelector('.note-mark')?.textContent==='👩🏽‍💻'`), {process:electron});
   assert.equal(await evaluate(`document.querySelector('.note-identity').style.getPropertyValue('--note-accent')`), '#bb77cc');
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.note-body .cm-content')).backgroundColor`), 'rgb(244, 233, 221)');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.note-body .cm-editor')).backgroundColor`), 'rgb(244, 233, 221)');
   await evaluate(`document.querySelector('[data-mode="preview"]').click()`);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.note-preview h1')).color`), 'rgb(187, 119, 204)');
   await closeDocument('本周计划.md');

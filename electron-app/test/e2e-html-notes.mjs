@@ -171,7 +171,7 @@ try {
   assert.equal(await evaluate(`Boolean(document.querySelector('.tree-row[data-path="块编辑验收.html"] .note-type-icon.is-html'))`), true);
   assert.equal(await evaluate(`document.querySelector('.ws-doc-name').textContent`), '块编辑验收');
   assert.equal(await evaluate(`document.querySelector('.ws-save-state').textContent`), '已保存', 'opening is not an edit');
-  assert.equal(await evaluate(`document.querySelectorAll('.hx-blockbar [data-hx-block]').length`), 17);
+  assert.equal(await evaluate(`document.querySelectorAll('.hx-blockbar [data-hx-block]').length`), 19);
   await waitFor(() => evaluate(`document.querySelector('#nai-question')?.value.includes('整理成评审纪要')`), { process: electron });
   assert.equal(await evaluate(`document.querySelectorAll('.nai-empty [data-nai="prompt"]').length`), 3);
   await evaluate(`document.querySelector('[data-details-close]').click()`);
@@ -299,12 +299,50 @@ try {
   await focusEnd(); await key('z', 'KeyZ', mod);
   await waitFor(() => evaluate(`document.querySelector('.hx-content').firstElementChild.tagName === 'BLOCKQUOTE'`), { process: electron });
 
+  // 6f. Whiteboard: flowchart template, pen strokes, save, reopen, preview.
+  await focusEnd();
+  await evaluate(`document.querySelector('[data-hx-block="flowchart"]').click()`);
+  await waitFor(() => evaluate(`Boolean(document.querySelector('.dm-drawing-overlay')?.dmExcalidraw && document.querySelector('.dm-drawing-overlay canvas'))`), { process: electron, timeout: 40000 });
+  const template = await evaluate(`(()=>{const els=document.querySelector('.dm-drawing-overlay').dmExcalidraw.getSceneElements();return {count:els.length,bound:els.filter(e=>e.type==='arrow'&&e.startBinding&&e.endBinding).length,diamond:els.some(e=>e.type==='diamond')};})()`);
+  assert.ok(template.count >= 7); assert.equal(template.bound, 3); assert.equal(template.diamond, true);
+  // Pen: pick the free-draw tool and draw a stroke with real mouse events.
+  await evaluate(`document.querySelector('.dm-drawing-overlay [data-testid="toolbar-freedraw"]').click()`);
+  const box = await evaluate(`(()=>{const r=document.querySelector('.dm-drawing-overlay canvas.interactive').getBoundingClientRect();return {x:r.x+r.width*0.7,y:r.y+r.height*0.3};})()`);
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 12; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x + i * 8, y: box.y + Math.sin(i / 2) * 20, button: 'left', buttons: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x + 96, y: box.y, button: 'left', buttons: 1, clickCount: 1 });
+  await waitFor(() => evaluate(`document.querySelector('.dm-drawing-overlay').dmExcalidraw.getSceneElements().some(e=>e.type==='freedraw')`), { process: electron });
+  await shot('whiteboard');
+  await evaluate(`document.querySelector('[data-drawing-save]').click()`);
+  await waitFor(() => evaluate(`!document.querySelector('.dm-drawing-overlay') && document.querySelector('.hx-content .hx-drawing img')?.naturalWidth > 0`), { process: electron, timeout: 30000 });
+  await waitFor(() => /<figure data-type="drawing" class="dm-drawing" data-scene="[^"]+"><img src="images\/drawing-[^"]+\.svg" alt="白板：[^"]*开始/.test(read('块编辑验收.html')), { process: electron });
+  await evaluate(`document.querySelector('.hx-content .hx-drawing').scrollIntoView({block:'center'})`); await shot('drawing-note');
+  const svgFile = read('块编辑验收.html').match(/images\/(drawing-[^"]+\.svg)/)[1];
+  const svgText = fs.readFileSync(path.join(activeRoot, 'images', svgFile), 'utf8');
+  assert.match(svgText, /^<svg[\s\S]*开始[\s\S]*<\/svg>$/); assert.doesNotMatch(svgText, /<script/i);
+  assert.match(await ed(`x.text()`), /!\[白板：[^\]]*是否通过/);
+  // Nothing was fetched from the network: fonts come from vendor/excalidraw.
+  const remote = await evaluate(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>(n.startsWith('http:')||n.startsWith('https:'))&&!n.startsWith('http://127.0.0.1'))`);
+  assert.deepEqual(remote, []);
+  assert.ok(await evaluate(`performance.getEntriesByType('resource').some(e=>e.name.includes('vendor/excalidraw/fonts/'))`));
+  // Reopen from the drawing's button, change nothing, cancel: the note is unchanged.
+  const beforeReopen = read('块编辑验收.html');
+  await evaluate(`document.querySelector('.hx-content .hx-drawing-edit').click()`);
+  await waitFor(() => evaluate(`document.querySelector('.dm-drawing-overlay')?.dmExcalidraw?.getSceneElements().some(e=>e.type==='freedraw')`), { process: electron, timeout: 20000 });
+  await evaluate(`document.querySelector('[data-drawing-cancel]').click()`);
+  await waitFor(() => evaluate(`!document.querySelector('.dm-drawing-overlay')`), { process: electron });
+  assert.equal(read('块编辑验收.html'), beforeReopen);
+  await evaluate(`document.querySelector('[data-hx-mode="preview"]').click()`);
+  await waitFor(() => evaluate(`document.querySelector('.hx-preview iframe').contentDocument?.querySelector('.dm-drawing img')?.src.startsWith('data:image/svg+xml')`), { process: electron });
+  await evaluate(`document.querySelector('[data-hx-mode="blocks"]').click()`);
+
   // 6d. Export: standalone HTML with embedded images, and PDF.
   await evaluate(`(()=>{document.querySelector('.hx-export-menu').open=true;document.querySelector('[data-action="html-export"][data-format="html"]').click();return true;})()`);
   const exported = path.join(root, 'exports', '块编辑验收（导出）.html');
   await waitFor(() => fs.existsSync(exported), { process: electron });
   const page = fs.readFileSync(exported, 'utf8');
   assert.match(page, /<img src="data:image\/png;base64,/); assert.doesNotMatch(page, /name="dm-note"|dm-metadata/);
+  assert.match(page, /<figure data-type="drawing"[^>]*><img src="data:image\/svg\+xml;base64,/);
   await evaluate(`(()=>{document.querySelector('.hx-export-menu').open=true;document.querySelector('[data-action="html-export"][data-format="pdf"]').click();return true;})()`);
   const pdf = path.join(root, 'exports', '块编辑验收.pdf');
   await waitFor(() => fs.existsSync(pdf) && fs.statSync(pdf).size > 1000, { process: electron, timeout: 30000 });

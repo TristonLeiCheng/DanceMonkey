@@ -19,6 +19,21 @@ window.DMLoadHtmlEditor = () => {
   });
   return htmlEditorLoading;
 };
+// The whiteboard (Excalidraw + React, ~7 MB) loads only when a drawing is edited.
+let drawingLoading;
+window.DMLoadDrawing = () => {
+  if (window.DMDrawing) return Promise.resolve(window.DMDrawing);
+  drawingLoading ||= new Promise((resolve, reject) => {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet'; style.href = 'src/drawing-editor.bundle.css';
+    const script = document.createElement('script');
+    script.src = 'src/drawing-editor.bundle.js';
+    script.onload = () => window.DMDrawing ? resolve(window.DMDrawing) : reject(new Error('白板加载失败'));
+    script.onerror = () => { drawingLoading = null; script.remove(); style.remove(); reject(new Error('白板加载失败，请重启应用后重试')); };
+    document.head.append(style, script);
+  });
+  return drawingLoading;
+};
 if (location.hash === '#document') void start();
 async function start() {
   const api = window.lumen, root = document.getElementById('root');

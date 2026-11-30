@@ -173,3 +173,11 @@ test('block AI requests carry one block, keep the sensitivity guard and validate
   store.write('密.html', html.composeFile({ title: '密', metadata: 'sensitivity: sensitive', body: '<p>x</p>' }));
   assert.throws(() => buildBlockRequest(store, { path: '密.html', content: 'x', block: 'x', action: 'rewrite' }), /敏感/);
 });
+
+test('whiteboards keep their scene on the figure and project to Markdown with their labels', () => {
+  const body = '<figure data-type="drawing" class="dm-drawing" data-scene="{&quot;elements&quot;:[]}"><img src="images/drawing-1.svg" alt="白板：开始 处理步骤"></figure>';
+  const file = html.composeFile({ title: 'd', body });
+  assert.equal(html.parseFile(file).body, body);
+  assert.equal(html.toMarkdown(body), '![白板：开始 处理步骤](images/drawing-1.svg)');
+  assert.match(html.formatHtml(body), /^<figure data-type="drawing" class="dm-drawing" data-scene="\{&quot;elements&quot;:\[\]\}">\n  <img src="images\/drawing-1\.svg" alt="白板：开始 处理步骤">\n<\/figure>$/);
+});

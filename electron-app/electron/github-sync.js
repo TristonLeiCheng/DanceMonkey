@@ -5,7 +5,8 @@ const defaultGit = require("isomorphic-git");
 const { createPkbPolicy, assertRemoteGovernorsAllowed } = require("./pkb-policy");
 const { assertTaskReferences, planTaskMerge, finishTaskMerge, describeTaskSide } = require("./task-sync-data");
 
-const EXTENSIONS = new Set([".md", ".html", ".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+// SVG is included for whiteboards in HTML notes; notes only ever show it through <img>.
+const EXTENSIONS = new Set([".md", ".html", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
 // Only the two Zen Task stores participate; arbitrary JSON may contain secrets
 // or device-specific configuration and must remain outside the sync scope.
 const TASK_FILE = "Journal/task-module.json";

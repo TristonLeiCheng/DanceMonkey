@@ -31,6 +31,7 @@ const STYLE = `body{margin:0;background:#f7f7f5;color:#1f2328;font:16px/1.75 -ap
 .dm-columns[data-layout="1-2"]{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.dm-columns[data-layout="2-1"]{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .dm-columns[data-layout="1-1-1"]{grid-template-columns:repeat(3,minmax(0,1fr))}.dm-columns[data-layout="1-1-1-1"]{grid-template-columns:repeat(4,minmax(0,1fr))}
 .dm-column>:first-child{margin-top:0}
+.dm-drawing{margin:1em 0}.dm-drawing img{display:block;max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:10px;background:#fff}
 @media screen and (max-width:640px){.dm-columns{grid-template-columns:1fr!important}}
 .dm-note img{max-width:100%;height:auto;border-radius:6px}
 .dm-note table{border-collapse:collapse;width:100%;margin:1em 0}

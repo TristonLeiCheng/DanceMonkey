@@ -46,16 +46,19 @@ export const BLOCKS = [
   { id: 'columns3', label: '三栏', group: 'layout', keys: 'columns fenlan sanlan three 3' },
   { id: 'table', label: '表格', group: 'media', keys: 'table biaoge' },
   { id: 'image', label: '图片', group: 'media', keys: 'image tupian img picture' },
+  { id: 'drawing', label: '白板', group: 'draw', keys: 'drawing whiteboard baiban huatu pen huabi sketch' },
+  { id: 'flowchart', label: '流程图', group: 'draw', keys: 'flowchart liuchengtu diagram tu' },
 ];
-const GROUPS = [['text', '文本'], ['list', '列表'], ['structure', '结构'], ['layout', '布局'], ['media', '表格与媒体']];
+const GROUPS = [['text', '文本'], ['list', '列表'], ['structure', '结构'], ['layout', '布局'], ['media', '表格与媒体'], ['draw', '绘图']];
 // Blocks that are inserted next to the current one rather than converting it.
-const INSERT_ONLY = new Set(['table', 'image', 'divider', 'columns2', 'columns3']);
+const INSERT_ONLY = new Set(['table', 'image', 'divider', 'columns2', 'columns3', 'drawing', 'flowchart']);
+const isDrawingBlock = id => id === 'drawing' || id === 'flowchart';
 const isColumnsBlock = id => /^columns\d$/.test(id);
 
 // ---------- Columns (单列页面中的分栏块) ----------
 export const LAYOUTS = { '1-1': 2, '1-2': 2, '2-1': 2, '1-1-1': 3, '1-1-1-1': 4 };
 const LAYOUT_LABELS = [['1-1', '两栏 1:1'], ['1-2', '两栏 1:2'], ['2-1', '两栏 2:1'], ['1-1-1', '三栏'], ['1-1-1-1', '四栏']];
-const COLUMN_CONTENT = '(paragraph | heading | bulletList | orderedList | taskList | blockquote | codeBlock | horizontalRule | table | image)+';
+const COLUMN_CONTENT = '(paragraph | heading | bulletList | orderedList | taskList | blockquote | codeBlock | horizontalRule | table | image | drawing)+';
 const Column = Node.create({
   name: 'column', content: COLUMN_CONTENT, isolating: true, defining: true,
   parseHTML: () => [{ tag: 'div[data-type="column"]' }],
@@ -115,13 +118,34 @@ const NoteImage = Image.extend({
   },
 });
 
-function imageView(resolveImage) {
+// A whiteboard: Excalidraw scene JSON plus its rendered SVG (in images/), so
+// the note stays readable in any browser, preview, export and PDF.
+const Drawing = Node.create({
+  name: 'drawing', group: 'block', atom: true, draggable: true, selectable: true,
+  addAttributes: () => ({ src: { default: '' }, scene: { default: '' }, alt: { default: '白板' }, width: { default: null } }),
+  parseHTML: () => [{ tag: 'figure[data-type="drawing"]', getAttrs: element => {
+    const image = element.querySelector('img');
+    return { src: image?.getAttribute('src') || '', alt: image?.getAttribute('alt') || '白板', scene: element.getAttribute('data-scene') || '',
+      width: Number.parseInt(image?.getAttribute('width'), 10) || null };
+  } }],
+  renderHTML: ({ node }) => ['figure', { 'data-type': 'drawing', class: 'dm-drawing', 'data-scene': node.attrs.scene },
+    ['img', { src: node.attrs.src, alt: node.attrs.alt, ...(node.attrs.width ? { width: node.attrs.width } : {}) }]],
+});
+
+function imageView(resolveImage, { edit = null } = {}) {
   return ({ node, getPos, editor }) => {
     let current = node;
-    const dom = document.createElement('figure'); dom.className = 'hx-image'; dom.contentEditable = 'false';
+    const dom = document.createElement('figure'); dom.className = edit ? 'hx-image hx-drawing' : 'hx-image'; dom.contentEditable = 'false';
     const img = document.createElement('img'); img.draggable = false;
-    const grip = document.createElement('span'); grip.className = 'hx-image-grip'; grip.title = '拖动调整图片宽度';
+    const grip = document.createElement('span'); grip.className = 'hx-image-grip'; grip.title = edit ? '拖动调整白板宽度' : '拖动调整图片宽度';
     dom.append(img, grip);
+    if (edit) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'hx-drawing-edit'; button.textContent = '编辑白板';
+      button.onclick = event => { event.preventDefault(); event.stopPropagation(); if (editor.isEditable) edit(current); };
+      dom.append(button);
+      dom.addEventListener('dblclick', event => { event.preventDefault(); if (editor.isEditable) edit(current); });
+    }
     let shown = '';
     function render() {
       const { src, alt, title, width } = current.attrs;
@@ -152,7 +176,7 @@ function imageView(resolveImage) {
     return { dom,
       update(next) { if (next.type !== current.type) return false; current = next; render(); return true; },
       selectNode() { dom.classList.add('is-selected'); }, deselectNode() { dom.classList.remove('is-selected'); },
-      stopEvent: event => event.target === grip, ignoreMutation: () => true };
+      stopEvent: event => event.target === grip || Boolean(event.target.closest?.('.hx-drawing-edit')), ignoreMutation: () => true };
   };
 }
 
@@ -176,6 +200,8 @@ const ICON = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   columns2: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
   columns3: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
+  drawing: '<path d="M4 20c2.5-1 3-3.5 5.5-3.5S12 19 15 16.5s1.5-6 4.5-8"/><path d="m15.5 4.5 4 4L9 19H5v-4Z"/>',
+  flowchart: '<rect x="8" y="2.5" width="8" height="5" rx="1.5"/><path d="M12 7.5V10M12 10l4 3-4 3-4-3Z"/><path d="M12 16v2.5"/><rect x="8" y="18.5" width="8" height="3" rx="1"/>',
   width: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
   sparkle: '<path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2Z"/>',
   grip: '<circle cx="9" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.3" fill="currentColor" stroke="none"/>',
@@ -275,6 +301,7 @@ export function createHtmlEditor(host, { content = '', path = '', editable = tru
         isAllowedUri: (url, context) => /^(?:https?:|mailto:)/i.test(url) || (!/^[a-z][\w+.-]*:/i.test(url) && context.defaultValidate(url)) } }),
       TableKit.configure({ table: { resizable: true, cellMinWidth: 60 } }),
       NoteImage.extend({ addNodeView: () => imageView(resolveImage) }).configure({ inline: false, allowBase64: true }),
+      Drawing.extend({ addNodeView: () => imageView(resolveImage, { edit: node => void openDrawing({ node }) }) }),
       TaskList, TaskItem.configure({ nested: true }), Columns, Column,
       Placeholder.configure({ placeholder: ({ node }) => node.type.name === 'heading' ? '标题' : '输入文字，或输入 / 选择内容块', showOnlyCurrent: true }),
     ],
@@ -445,6 +472,7 @@ export function createHtmlEditor(host, { content = '', path = '', editable = tru
   function insertBlock(id, pos = currentBlockEnd()) {
     if (!editor.isEditable) return;
     if (id === 'image') { pickImages(pos); return; }
+    if (isDrawingBlock(id)) { void openDrawing({ template: id === 'flowchart' ? 'flowchart' : '', pos }); return; }
     const json = blockJSON(id); if (!json) return;
     // Columns never nest: a columns block requested inside a column goes after it.
     if (isColumnsBlock(id)) pos = insideColumn(pos) ?? pos;
@@ -457,7 +485,7 @@ export function createHtmlEditor(host, { content = '', path = '', editable = tru
     if (!node) return;
     if (!CONVERTIBLE.has(node.type.name) || INSERT_ONLY.has(id)) {
       // An empty paragraph is simply replaced by the new block.
-      if (node.type.name === 'paragraph' && !node.content.size && id !== 'image' && !(isColumnsBlock(id) && insideColumn(pos) !== null)) {
+      if (node.type.name === 'paragraph' && !node.content.size && id !== 'image' && !isDrawingBlock(id) && !(isColumnsBlock(id) && insideColumn(pos) !== null)) {
         editor.chain().insertContentAt({ from: pos, to: pos + node.nodeSize }, blockJSON(id)).run(); focusInside(pos); return;
       }
       insertBlock(id, pos + node.nodeSize); return;
@@ -529,6 +557,32 @@ export function createHtmlEditor(host, { content = '', path = '', editable = tru
     const select = host.querySelector('[data-hx-width]'); if (select) select.value = width;
   }
 
+  // ---------- Whiteboards ----------
+  async function openDrawing({ node = null, template = '', pos = null }) {
+    if (!editor.isEditable) return;
+    if (!importImages) { onError('当前环境不支持保存白板'); return; }
+    let drawing;
+    try { drawing = await (window.DMDrawing ? Promise.resolve(window.DMDrawing) : window.DMLoadDrawing()); }
+    catch (error) { onError(error.message || '白板加载失败'); return; }
+    if (destroyed) return;
+    const target = pos ?? currentBlockEnd();
+    try {
+      await drawing.open({ scene: node?.attrs.scene || '', template, save: async result => {
+        if (destroyed || !editor.isEditable) throw new Error('笔记当前不可编辑（可能正在同步或退出），请稍后再保存。');
+        const [saved] = await importImages([{ name: 'drawing.svg', bytes: new TextEncoder().encode(result.svg) }]);
+        const attrs = { src: saved.path, scene: result.scene, alt: result.alt };
+        if (node) {
+          const at = locate(node);
+          if (at === null) throw new Error('白板所在的内容已被修改或删除，无法写回。');
+          view.dispatch(editor.state.tr.setNodeMarkup(at, undefined, { ...node.attrs, ...attrs }));
+        } else {
+          // Inside a column the drawing goes into the column; otherwise after the current block.
+          editor.chain().insertContentAt(Math.min(target, editor.state.doc.content.size), { type: 'drawing', attrs }).run();
+        }
+      } });
+    } catch (error) { onError(error.message || '白板打开失败'); }
+  }
+
   // ---------- Images ----------
   function pickImages(pos) {
     const input = document.createElement('input');
@@ -593,7 +647,8 @@ export function createHtmlEditor(host, { content = '', path = '', editable = tru
     const pop = openMenu({ left: rect.left, bottom: rect.bottom }, `<div role="menu" aria-label="块菜单">
       ${node.type.name === 'columns' ? `<div class="hx-menu-label">分栏布局</div><div class="hx-menu-grid">${LAYOUT_LABELS.map(([id, label]) => `<button type="button" role="menuitem" data-layout="${id}" aria-pressed="${node.attrs.layout === id}"><span>${svg(LAYOUTS[id] === 2 ? 'columns2' : 'columns3', 14)}</span>${label}</button>`).join('')}</div><button type="button" role="menuitem" data-op="unwrap">取消分栏（内容按顺序保留）</button>` : ''}
       ${convertible ? `<div class="hx-menu-label">转换为</div><div class="hx-menu-grid">${BLOCKS.filter(block => !INSERT_ONLY.has(block.id)).map(block => `<button type="button" role="menuitem" data-convert="${block.id}"><span>${blockIcon(block)}</span>${block.label}</button>`).join('')}</div>` : ''}
-      ${ai ? `<div class="hx-menu-label">AI 处理此块</div><div class="hx-menu-grid">${AI_ACTIONS.map(([id, label]) => `<button type="button" role="menuitem" data-ai="${id}"><span>${svg('sparkle', 14)}</span>${label}</button>`).join('')}</div>` : ''}
+      ${node.type.name === 'drawing' ? `<button type="button" role="menuitem" data-op="draw"><span>${svg('drawing', 14)}</span>编辑白板</button>` : ''}
+      ${ai && !['drawing', 'image'].includes(node.type.name) ? `<div class="hx-menu-label">AI 处理此块</div><div class="hx-menu-grid">${AI_ACTIONS.map(([id, label]) => `<button type="button" role="menuitem" data-ai="${id}"><span>${svg('sparkle', 14)}</span>${label}</button>`).join('')}</div>` : ''}
       <div class="hx-menu-label">操作</div>
       <button type="button" role="menuitem" data-op="up">上移</button><button type="button" role="menuitem" data-op="down">下移</button>
       <button type="button" role="menuitem" data-op="duplicate">复制块</button><button type="button" role="menuitem" data-op="insert">在下方插入正文</button>
@@ -611,6 +666,7 @@ export function createHtmlEditor(host, { content = '', path = '', editable = tru
       if (op === 'delete') deleteBlock(pos);
       if (op === 'insert') insertBlock('paragraph', pos + target.node.nodeSize);
       if (op === 'unwrap') unwrapColumns(pos);
+      if (op === 'draw') void openDrawing({ node: target.node });
       if (button.dataset.layout) setLayout(pos, button.dataset.layout);
     };
     pop.onkeydown = event => { if (event.key === 'Escape') { closeMenu(); handle.focus(); } };
@@ -903,7 +959,8 @@ blockquote{margin:0;padding:.1em 1em;border-left:3px solid ${accent};color:${mut
 table{border-collapse:collapse;width:100%}th,td{border:1px solid ${line};padding:6px 10px;vertical-align:top;text-align:left}th{background:${soft}}td p,th p{margin:0}
 img{max-width:100%;height:auto;border-radius:6px}ul,ol{padding-left:1.6em}
 ul[data-type=taskList]{list-style:none;padding-left:.2em}ul[data-type=taskList] li{display:flex;gap:8px}ul[data-type=taskList] li>div{flex:1}
-ul[data-type=taskList] li[data-checked=true]>div{color:${muted};text-decoration:line-through}label{pointer-events:none}`;
+ul[data-type=taskList] li[data-checked=true]>div{color:${muted};text-decoration:line-through}label{pointer-events:none}
+.dm-drawing{margin:1em 0}.dm-drawing img{display:block;max-width:100%;height:auto;border:1px solid ${line};border-radius:10px;background:#fff}`;
   }
   async function renderPreview() {
     if (destroyed || (mode !== 'split' && mode !== 'preview')) return;

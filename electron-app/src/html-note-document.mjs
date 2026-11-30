@@ -75,7 +75,16 @@ export async function startHtmlDocument({ api, root, note }) {
   clean = editor.managed ? editor.fileText() : null; showExternal();
   details = window.DMNoteDetails.create({ host: root.querySelector('.note-workarea'), path: note.path, root: note.root,
     getText: () => editor.text(), replaceText: text => editor.replace(text),
-    inspect: text => api.note.inspect(text), save, openNote: path => api.note.openLinked(path), onDraft: () => {
+    inspect: text => api.note.inspect(text), save, openNote: path => api.note.openLinked(path),
+    history: api.noteVersions ? { list: () => api.noteVersions.list({ root: note.root, path: note.path }),
+      read: id => api.noteVersions.read({ root: note.root, path: note.path, id }),
+      snapshot: reason => api.noteVersions.snapshot({ root: note.root, path: note.path, reason }),
+      restore: async raw => {
+        await queue.catch(() => {});
+        await api.note.write(raw); saved = raw;
+        editor.loadFile(raw); clean = editor.managed ? editor.fileText() : null; showExternal(); refreshStatus();
+      } } : null,
+    onDraft: () => {
       refreshStatus(); clearTimeout(saveTimer);
       if (!paused && !frozen && details?.hasDraft()) saveTimer = setTimeout(saveQuietly, 650);
     }, ai: { api, getSavedText: () => saved, getSelection: () => editor.selection(), applyEdit: edit => editor.applyEdit(edit),

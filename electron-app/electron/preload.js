@@ -87,6 +87,8 @@ contextBridge.exposeInMainWorld("lumen", {
     createFile: (parent, name, format) => writeNotes("workspace:createFile", parent, name, format || "md"),
     createNote: (input) => writeNotes("workspace:createNote", input),
     createFolder: (parent, name) => writeNotes("workspace:createFolder", parent, name),
+    unusedImages: () => ipcRenderer.invoke("workspace:unusedImages"),
+    trashImages: (paths) => writeNotes("workspace:trashImages", paths),
     setAppearance: (path, appearance, root) => writeNotes("workspace:setAppearance", path, appearance, root),
     rename: (path, name) => writeNotes("workspace:rename", path, name),
     remove: (path) => writeNotes("workspace:remove", path),
@@ -102,6 +104,11 @@ contextBridge.exposeInMainWorld("lumen", {
       ipcRenderer.on("ai:chunk", listener);
       return () => ipcRenderer.removeListener("ai:chunk", listener);
     },
+  },
+  noteVersions: {
+    list: payload => ipcRenderer.invoke('noteVersions:list', payload),
+    read: payload => ipcRenderer.invoke('noteVersions:read', payload),
+    snapshot: payload => writeNotes('noteVersions:snapshot', payload),
   },
   noteAi: {
     history: payload => ipcRenderer.invoke('noteAi:history', payload),

@@ -68,6 +68,7 @@ function registerNoteAi({ ipcMain, aiService, getContext, trusted, chatStore }) 
   ipcMain.handle('noteAi:validate', (event, payload = {}) => {
     const workspace = context(event, payload);
     if (typeof payload.expected !== 'string' || workspace.read(payload.path) !== payload.expected) throw new Error('源文件已在其他位置修改，请先处理保存冲突，再应用 AI 修改。');
+    workspace.snapshotVersion?.(payload.path, 'AI 写入前'); // Called right before the AI edit is applied.
     return true;
   });
   ipcMain.handle('noteAi:chat', async (event, payload = {}) => {
@@ -120,6 +121,7 @@ function registerNoteAi({ ipcMain, aiService, getContext, trusted, chatStore }) 
     if (typeof payload.requestId !== 'string' || !payload.requestId.startsWith('note-ai-') || payload.requestId.length > 150) throw new Error('无效的请求编号');
     if (active.has(event.sender.id)) throw new Error('请先停止当前的 AI 处理。');
     const request = buildBlockRequest(workspace, payload);
+    workspace.snapshotVersion?.(payload.path, 'AI 处理前');
     const sender = event.sender, cancel = () => aiService.cancel(payload.requestId);
     active.set(sender.id, payload.requestId); sender.once('destroyed', cancel);
     try {

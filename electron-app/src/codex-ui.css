@@ -137,3 +137,15 @@
   font-family: inherit; font-weight: 600; letter-spacing: -0.01em;
 }
 .workspace-root .module-heading h1 { font-size: 22px; }
+
+/* ---------- Unused image cleanup ---------- */
+.workspace-root .ws-clean-dialog { width: min(520px, calc(100% - 32px)); }
+.ws-clean-dialog p { margin: 8px 0; font-size: 12px; line-height: 1.6; color: var(--ws-muted); }
+.ws-clean-all { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 12px; }
+.ws-clean-list { max-height: 300px; overflow: auto; border: 1px solid var(--ws-line); border-radius: 10px; }
+.ws-clean-list label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 10px; font-size: 12px; border-bottom: 1px solid var(--ws-line); }
+.ws-clean-list label:last-child { border-bottom: 0; }
+.ws-clean-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-clean-list small { color: var(--ws-muted); white-space: nowrap; }
+.workspace-root .ws-clean-dialog .ws-clean-all { display: flex; justify-content: flex-start; width: auto; }
+.workspace-root .ws-clean-dialog input[type="checkbox"] { flex: none; width: 15px; height: 15px; min-width: 0; margin: 0; padding: 0; accent-color: var(--ws-accent); }

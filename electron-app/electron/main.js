@@ -30,6 +30,7 @@ const { createStore } = require("./store");
 const { createWorkspace } = require("./workspace");
 const { createNoteWindows } = require("./note-windows");
 const { registerNoteAi, listNotes } = require('./note-ai');
+const { registerNoteVersionsIpc } = require('./note-versions-ipc');
 const { createNoteChatStore } = require('./note-ai-history');
 const { createZenTaskStore } = require("./zentask");
 const { createVaultRegistry, registerVaultIpc } = require("./vaults");
@@ -338,6 +339,8 @@ app.whenReady().then(() => {
   });
   registerNoteAi({ ipcMain, aiService, getContext: event => noteWindows.contextFor(event), trusted: githubNotes.trusted,
     chatStore: noteChatStore });
+  registerNoteVersionsIpc({ ipcMain, getContext: event => noteWindows.contextFor(event), trusted: githubNotes.trusted,
+    assertWritable: generation => githubNotes.assertWritable(generation) });
   registerPkbIpc({
     ipcMain, dialog, BrowserWindow, getRoot: () => workspaceStore.root, githubNotes,
     refreshNotes: () => refreshQuickNotes(),
@@ -756,6 +759,15 @@ app.whenReady().then(() => {
     const result = workspaceStore.createNote(input);
     refreshQuickNotes();
     return result;
+  });
+  ipcMain.handle("workspace:unusedImages", () => workspaceStore.unusedImages());
+  // Moves unused images to the system Trash (recoverable); each path is re-verified first.
+  ipcMain.handle("workspace:trashImages", async (_e, paths, generation) => {
+    githubNotes.assertWritable(generation);
+    const files = workspaceStore.confirmUnusedImages(paths);
+    const trashed = [];
+    for (const file of files) { await shell.trashItem(file); trashed.push(file); }
+    return { trashed: trashed.length, skipped: (Array.isArray(paths) ? paths.length : 0) - trashed.length };
   });
   ipcMain.handle("workspace:createFolder", (_e, parent, name, generation) => {
     githubNotes.assertWritable(generation);

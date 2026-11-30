@@ -185,3 +185,23 @@
 .md-insert-dialog form > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .md-insert-dialog button { padding: 7px 15px; border: 1px solid var(--ws-line); background: var(--ws-hover); color: var(--ws-text); border-radius: 6px; cursor: pointer; }
 .md-insert-dialog button[type="submit"] { background: var(--ws-accent-bg); color: var(--ws-accent); }
+
+/* ---------- History tab ---------- */
+.note-version-list { display: grid; gap: 4px; margin: 8px 0 12px; max-height: 260px; overflow: auto; }
+.note-version-list button { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--ws-line); border-radius: 8px; background: transparent; color: var(--ws-text); text-align: left; cursor: pointer; }
+.note-version-list button:hover { background: var(--ws-hover); }
+.note-version-list button[aria-selected="true"] { border-color: var(--ws-accent); background: var(--ws-accent-bg); }
+.note-version-list strong { font-size: 12px; font-weight: 600; }
+.note-version-list small { font-size: 11px; color: var(--ws-muted); }
+.note-version-actions { margin-bottom: 8px; }
+.note-version-actions button { padding: 6px 12px; border: 0; border-radius: 8px; background: var(--ws-text); color: rgb(var(--ws-surface)); font-weight: 600; cursor: pointer; }
+.note-version-actions button:disabled { opacity: .5; cursor: default; }
+.note-diff { max-height: 50vh; overflow: auto; border: 1px solid var(--ws-line); border-radius: 8px; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.note-diff-line { display: flex; gap: 6px; padding: 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-diff-line span { flex: none; width: 10px; color: var(--ws-muted); }
+.note-diff-line.added { background: rgba(46, 160, 67, .16); }
+.note-diff-line.removed { background: rgba(248, 81, 73, .16); text-decoration: line-through; text-decoration-color: rgba(248, 81, 73, .5); }
+.note-diff-gap { padding: 2px 8px; color: var(--ws-muted); font-style: italic; }
+.note-diff-legend { padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+.note-diff-legend.added { background: rgba(46, 160, 67, .16); }
+.note-diff-legend.removed { background: rgba(248, 81, 73, .16); }

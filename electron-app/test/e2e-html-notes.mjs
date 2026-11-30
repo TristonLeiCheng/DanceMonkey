@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import http from "node:http";
 const { createPkb } = createRequire(import.meta.url)("../electron/pkb");
+const html = createRequire(import.meta.url)("../src/html-note-model");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "dm-html-e2e-"));
 const cwd = path.resolve(import.meta.dirname, "..");
@@ -384,6 +385,28 @@ try {
   assert.equal(await evaluate(`document.querySelector('.hx-preview iframe').contentDocument.querySelector('.dm-note').dataset.width`), 'wide');
   await evaluate(`document.querySelector('[data-hx-mode="blocks"]').click()`);
 
+  // 6g. Version history: restore the oldest version, then restore the automatic "恢复前" snapshot.
+  assert.equal(await evaluate(`Boolean(document.querySelector('.tree-row[data-path=".dancemonkey"]'))`), false);
+  await waitFor(() => evaluate(`document.querySelector('.ws-save-state').textContent === '已保存'`), { process: electron });
+  const latest = read('块编辑验收.html');
+  await evaluate(`window.confirm = () => true; document.querySelector('[data-details-tab="history"]').click()`);
+  await waitFor(() => evaluate(`document.querySelectorAll('[data-version]').length >= 2`), { process: electron });
+  assert.match(await evaluate(`[...document.querySelectorAll('[data-version] small')].map(e=>e.textContent).join()`), /AI 处理前/);
+  await evaluate(`[...document.querySelectorAll('[data-version]')].at(-1).click()`);
+  await waitFor(() => evaluate(`Boolean(document.querySelector('.note-diff')) && !document.querySelector('[data-version-restore]').disabled`), { process: electron });
+  assert.ok(await evaluate(`document.querySelectorAll('.note-diff-line.added').length > 0`));
+  await evaluate(`document.querySelector('[data-version-restore]').click()`);
+  await waitFor(() => !read('块编辑验收.html').includes('源码新增') && read('块编辑验收.html').includes('<h1>块编辑验收</h1>'), { process: electron });
+  assert.equal(await evaluate(`[...document.querySelectorAll('.hx-content h2')].some(h=>h.textContent==='源码新增')`), false);
+  await waitFor(() => evaluate(`document.querySelector('[data-version] small')?.textContent.startsWith('恢复前')`), { process: electron });
+  await evaluate(`document.querySelector('[data-version]').click()`);
+  await waitFor(() => evaluate(`!document.querySelector('[data-version-restore]')?.disabled`), { process: electron });
+  await evaluate(`document.querySelector('[data-version-restore]').click()`);
+  await waitFor(() => read('块编辑验收.html').includes('源码新增'), { process: electron });
+  assert.equal(html.parseFile(read('块编辑验收.html')).body, html.parseFile(latest).body, 'restoring the pre-restore snapshot brings the latest content back');
+  await shot('history');
+  await evaluate(`document.querySelector('[data-details-close]').click()`);
+
   // 7. Untrusted HTML: scripts never run, the page stays read-only until converted, and conversion strips handlers.
   fs.writeFileSync(path.join(activeRoot, '外部页面.html'), '<html><head><title>外部</title><script>window.__xss=1</script></head><body><h1>外部标题</h1><img src="x" onerror="window.__xss=2"><p onclick="window.__xss=3">正文 <a href="javascript:window.__xss=4">坏</a></p><iframe src="https://example.com"></iframe></body></html>');
   await evaluate(`document.querySelector('[data-action="refresh"]').click()`);
@@ -408,7 +431,7 @@ try {
   await switchTo(doc);
   await waitFor(() => evaluate(`Boolean(document.querySelector('.hx-mount .hx-content'))`), { process: electron, timeout: 30000 });
   assert.equal(await evaluate(`document.querySelector('[data-save-state]').textContent`), '已保存');
-  assert.equal(await evaluate(`document.querySelectorAll('.note-details-rail [data-details-tab]').length`), 3);
+  assert.equal(await evaluate(`document.querySelectorAll('.note-details-rail [data-details-tab]').length`), 4);
   await focusEnd('.hx-mount');
   await type('窗口中追加');
   await waitFor(() => read('块编辑验收.html').includes('窗口中追加'), { process: electron });

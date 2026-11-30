@@ -679,6 +679,7 @@
             <button class="ws-mode" data-action="pkb-note" title="从模板创建笔记、日记、会议或人物档案">模板</button>
             <button class="ws-mode" data-action="pkb-search" title="搜索笔记正文">全文搜索</button>
           </div>` : ""}
+          ${api.workspace.unusedImages ? `<div class="ws-vault-tools"><button class="ws-mode" data-action="clean-images" title="找出没有任何笔记使用的图片，确认后移到废纸篓">清理未使用的图片</button></div>` : ""}
           <div class="ws-vault-path" title="${attr(vaultRoot)}">${esc(vaultRoot)}</div>
             </div>
           </details>
@@ -833,6 +834,13 @@
       onProjects: async id => { await setSection("projects"); await modulesInstance?.openProject?.(id); } });
   }
 
+  // Version history API for the details panel; `restore` is editor-specific.
+  function historyFor(path, origin, restore) {
+    if (!api.noteVersions) return null;
+    return { list: () => api.noteVersions.list({ root: origin, path }), read: id => api.noteVersions.read({ root: origin, path, id }),
+      snapshot: reason => api.noteVersions.snapshot({ root: origin, path, reason }), restore };
+  }
+
   // HTML notes: the block editor bundle loads lazily, so binding is asynchronous.
   // `htmlBinding` invalidates a pending load when the shell re-renders.
   async function bindHtmlNote(host) {
@@ -877,6 +885,11 @@
     const detailsHost = root.querySelector('.note-workarea');
     noteDetails = window.DMNoteDetails.create({ host: detailsHost, path, root: origin, getText: () => editor.text(),
       replaceText: text => editor.replace(text),
+      history: historyFor(path, origin, async raw => {
+        if (htmlEditor !== editor || activePath !== path) throw new Error('笔记已切换，请重新打开后再恢复。');
+        editor.loadFile(raw); content = raw; await saveActive();
+        root.querySelector('.hx-external')?.toggleAttribute('hidden', editor.managed);
+      }),
       inspect: text => api.workspace.inspect(path, text, origin), save: saveActive, openNote: openFile,
       ai: { api, getText: () => editor.text(), getSavedText: () => savedContent, getSelection: () => editor.selection(),
         canEdit: () => editor.managed && writable(), applyEdit: change => editor.applyEdit(change) },
@@ -930,6 +943,7 @@
       if (action === "pkb-setup") { await openPkbSetup(); return; }
       if (action === "pkb-note") { await openPkbNote(); return; }
       if (action === "pkb-search") { openPkbSearch(); return; }
+      if (action === "clean-images") { await openImageCleanup(); return; }
       if (action === "notes-home") { try { await setSection("notes"); } catch (error) { alert(error?.message || "无法返回主页，请先保存笔记。"); } return; }
       if (action === "home-new") { openHomeNote(control.dataset.value); return; }
       if (action === "home-open") { try { await openFile(control.dataset.path); } catch (error) { alert(error?.message || "无法打开笔记，请刷新主页。"); } return; }
@@ -1076,14 +1090,19 @@
     const detailsHost = root.querySelector('.note-workarea');
     if (detailsHost && activePath && !htmlHost) {
       const path = activePath, origin = vaultRoot;
+      const replaceText = text => {
+        content = text;
+        if (markdownEditor) markdownEditor.replace(text);
+        if (editor) editor.value = text;
+        root.querySelector('.ws-preview').innerHTML = renderMarkdown(text);
+        root.querySelector('.ws-count').textContent = `${text.length} 字符`;
+      };
       noteDetails = window.DMNoteDetails.create({ host: detailsHost, path, root: origin, getText: () => content,
-        replaceText: text => {
-          content = text;
-          if (markdownEditor) markdownEditor.replace(text);
-          if (editor) editor.value = text;
-          root.querySelector('.ws-preview').innerHTML = renderMarkdown(text);
-          root.querySelector('.ws-count').textContent = `${text.length} 字符`;
-        },
+        replaceText,
+        history: historyFor(path, origin, async raw => {
+          if (activePath !== path || vaultRoot !== origin) throw new Error('笔记已切换，请重新打开后再恢复。');
+          replaceText(raw); await saveActive();
+        }),
         inspect: text => api.workspace.inspect(path, text, origin), save: saveActive, openNote: openFile,
         ai: { api, getText: () => markdownEditor ? markdownEditor.text() : editor ? editor.value : content,
           getSavedText: () => savedContent,
@@ -1517,6 +1536,47 @@
     } catch (error) { alert(error?.message || "无法读取 PKB 配置"); }
   }
 
+  // Unused images: list, let the user untick, then move to the system Trash.
+  async function openImageCleanup() {
+    if (syncPaused || vaultSwitching) return;
+    const origin = vaultRoot;
+    let items;
+    try { await saveActive(); items = await api.workspace.unusedImages(); }
+    catch (error) { alert(error?.message || "无法扫描图片"); return; }
+    if (syncPaused || vaultSwitching || origin !== vaultRoot) return;
+    closeDialog(); closePalette();
+    dialog = { kind: "clean-images" };
+    const size = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    const total = items.reduce((sum, item) => sum + item.size, 0);
+    root.insertAdjacentHTML("beforeend", `<div class="ws-dialog-backdrop"><form class="ws-dialog ws-clean-dialog" role="dialog" aria-modal="true" aria-label="清理未使用的图片">
+      <strong>清理未使用的图片</strong>
+      ${items.length ? `<p>找到 ${items.length} 张没有任何笔记使用的图片，共 ${size(total)}。确认后移到系统废纸篓，需要时可从废纸篓恢复。最近 10 分钟内的新图片不会列出。</p>
+        <label class="ws-clean-all"><input type="checkbox" data-clean-all checked> 全选</label>
+        <div class="ws-clean-list">${items.map(item => `<label><input type="checkbox" name="image" value="${attr(item.path)}" checked><span title="${attr(item.path)}">${esc(item.path)}</span><small>${size(item.size)} · ${new Date(item.updatedAt).toLocaleDateString("zh-CN")}</small></label>`).join("")}</div>`
+        : `<p>没有找到未使用的图片。</p>`}
+      <p class="module-error" data-clean-error role="alert" hidden></p>
+      <div class="ws-dialog-actions"><button type="button" class="ws-btn" data-clean-cancel>${items.length ? "取消" : "关闭"}</button>${items.length ? `<button type="submit" class="ws-btn primary">移到废纸篓</button>` : ""}</div>
+    </form></div>`);
+    const form = root.querySelector(".ws-clean-dialog");
+    form.querySelector("[data-clean-cancel]").onclick = closeDialog;
+    const all = form.querySelector("[data-clean-all]");
+    if (all) all.onchange = () => form.querySelectorAll('[name="image"]').forEach(box => { box.checked = all.checked; });
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const paths = [...form.querySelectorAll('[name="image"]:checked')].map(box => box.value);
+      if (!paths.length || syncPaused || vaultSwitching || origin !== vaultRoot) return;
+      const submit = form.querySelector('[type="submit"]'); submit.disabled = true;
+      try {
+        const result = await api.workspace.trashImages(paths);
+        closeDialog();
+        alert(`已将 ${result.trashed} 张图片移到废纸篓${result.skipped ? `，${result.skipped} 张因已被重新使用或已不存在而保留` : ""}。`);
+      } catch (error) {
+        const box = form.querySelector("[data-clean-error]"); box.hidden = false; box.textContent = error?.message || "清理失败，请重试";
+        submit.disabled = false;
+      }
+    };
+  }
+
   function openPkbSearch(initialQuery = "") {
     if (!api.pkb || syncPaused || vaultSwitching) return;
     closeDialog();
@@ -1770,7 +1830,12 @@
           expanded = window.DMTreeState.remap(expanded, current.target, nextPath);
           persistExpanded();
         }
-        if (activePath === current.target) activePath = nextPath;
+        if (activePath === current.target) {
+          activePath = nextPath;
+          // Moving a note can rewrite its image links (name clashes); reload what is on disk.
+          // confirmDialog saved first, so nothing unsaved is replaced.
+          if (current.targetType === "file") { content = savedContent = await api.workspace.read(nextPath); }
+        }
         if (activePath?.startsWith(`${current.target}/`)) {
           activePath = `${nextPath}${activePath.slice(current.target.length)}`;
         }

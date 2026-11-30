@@ -243,7 +243,7 @@ try {
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.note-preview h1')).color`), 'rgb(187, 119, 204)');
   await closeDocument('本周计划.md');
   await evaluate(`${appearanceRow('双链主笔记.md')}.querySelector('[data-action="tree-open"]').click()`);
-  await waitFor(() => evaluate(`[...document.querySelectorAll('.note-details-rail [data-details-tab]')].map(b=>b.dataset.detailsTab).join()==='metadata,links,ai'`), {process:electron});
+  await waitFor(() => evaluate(`[...document.querySelectorAll('.note-details-rail [data-details-tab]')].map(b=>b.dataset.detailsTab).join()==='metadata,links,ai,history'`), {process:electron});
   assert.equal(await evaluate(`Math.round(document.querySelector('.note-details-rail').getBoundingClientRect().width)`), 44);
   assert.equal(await evaluate(`document.querySelector('.note-details-panel').hidden`), true);
   await evaluate(`document.querySelector('[data-details-tab="metadata"]').click()`);
@@ -297,7 +297,7 @@ try {
   await popout();
   const detailsDocument = await waitFor(() => documentTarget('双链主笔记.md'), {process:electron});
   await switchTo(detailsDocument);
-  await waitFor(() => evaluate(`[...document.querySelectorAll('.note-details-rail [data-details-tab]')].map(b=>b.dataset.detailsTab).join()==='metadata,links,ai'`), {process:electron});
+  await waitFor(() => evaluate(`[...document.querySelectorAll('.note-details-rail [data-details-tab]')].map(b=>b.dataset.detailsTab).join()==='metadata,links,ai,history'`), {process:electron});
   await evaluate(`document.querySelector('[data-details-tab="metadata"]').click()`);
   await evaluate(`(()=>{const input=document.querySelector('[data-details-yaml]');input.value+=${JSON.stringify('\nstatus: reviewing')};input.dispatchEvent(new Event('input'));})()`);
   await waitFor(() => fs.readFileSync(path.join(activeRoot,'双链主笔记.md'),'utf8').includes('status: reviewing'), {process:electron});

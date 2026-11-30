@@ -9,6 +9,8 @@ const { inspectWorkspace } = require('./note-inspector');
 const { cleanSources, withLinks } = require('../src/note-references');
 const noteFormats = require('../src/note-formats');
 const htmlNotes = require('../src/html-note-model');
+const noteImages = require('./note-images');
+const { createNoteVersions } = require('./note-versions');
 
 function noteMetadata(target, stat) {
   const fallback = { createdAt: stat.birthtimeMs > 0 ? stat.birthtimeMs : null, createdAtSource: "filesystem" };
@@ -186,7 +188,8 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
   function readTree(directory = root, appearances = readAppearances()) {
     const entries = fs.readdirSync(directory, { withFileTypes: true });
     return entries
-      .filter((entry) => entry.name.toLowerCase() !== ".git" && !entry.isSymbolicLink() &&
+      // .dancemonkey holds app data such as note history; never part of the note tree.
+      .filter((entry) => ![".git", ".dancemonkey"].includes(entry.name.toLowerCase()) && !entry.isSymbolicLink() &&
         (entry.isDirectory() || (entry.isFile() && noteFormats.isNotePath(entry.name))))
       .sort((a, b) => {
         if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
@@ -348,6 +351,11 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
   }
 
   if (initializeQuickNotes) ensureRoot();
+  const versions = createNoteVersions(root);
+  // History must never turn a successful save into a failed one.
+  function snapshotQuietly(relative, content, options) {
+    try { return versions.snapshot(relative, content, options); } catch (error) { console.warn('笔记历史版本保存失败：', error.message); return null; }
+  }
 
   return {
     root,
@@ -367,6 +375,7 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
       if (!noteFormats.isNotePath(target)) throw new Error("仅支持 Markdown 或 HTML 笔记");
       if (!fs.existsSync(target)) noteHistory?.reconcile({ root, list: () => readTree() });
       noteHistory?.beforeWrite({ root, list: () => readTree() }, toRelative(target));
+      if (fs.existsSync(target)) snapshotQuietly(toRelative(target), fs.readFileSync(target, 'utf8'));
       if (isQuickNote(target)) {
         const existing = fs.existsSync(target)
           ? readQuickNote(target)
@@ -458,8 +467,65 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
       const format = noteFormats.formatOf(source) || "md";
       if (folder === path.dirname(source) && safeName(name, type, format) === path.basename(source)) return toRelative(source);
       const target = uniquePath(parent, name, type, format);
-      renameWithAppearance(source, target);
+      // A note moving to another folder takes its images along (copied when a
+      // note left behind still uses them). Copy first, move the note, then remove
+      // originals, so a failure at any step never loses an image.
+      const plan = type === 'file' ? noteImages.planImageMove({ root, notePath: source, fromDir: path.dirname(source), toDir: path.dirname(target),
+        isNote: noteFormats.isNotePath, readNote: file => fs.readFileSync(file, 'utf8') }) : null;
+      const copied = [];
+      const undoCopies = () => { for (const file of copied.reverse()) { try { fs.unlinkSync(file); } catch {} } };
+      try {
+        for (const op of plan?.ops || []) {
+          if (op.reuse) continue;
+          fs.mkdirSync(path.dirname(op.to), { recursive: true });
+          fs.copyFileSync(op.from, op.to, fs.constants.COPYFILE_EXCL); copied.push(op.to);
+        }
+      } catch (error) { undoCopies(); throw new Error(`图片复制失败，笔记未移动：${error.message}`); }
+      try { renameWithAppearance(source, target); } catch (error) { undoCopies(); throw error; }
+      try { versions.relocate(toRelative(source), toRelative(target)); } catch (error) { console.warn('笔记历史版本迁移失败：', error.message); }
+      if (plan?.renames.size) writeAtomic(target, noteImages.rewriteReferences(fs.readFileSync(target, 'utf8'), plan.renames));
+      for (const op of plan?.ops || []) if (!op.keep) { try { fs.unlinkSync(op.from); } catch {} }
       return toRelative(target);
+    },
+    /** Version history of a note (newest first). */
+    listVersions(relativePath) { const target = resolveSafe(relativePath); this.read(relativePath); return versions.list(toRelative(target)); },
+    readVersion(relativePath, id) { const target = resolveSafe(relativePath); this.read(relativePath); return versions.read(toRelative(target), id); },
+    /** Forces a snapshot of what is on disk now (before AI writes or a restore). */
+    snapshotVersion(relativePath, reason) {
+      const target = resolveSafe(relativePath); this.read(relativePath);
+      return snapshotQuietly(toRelative(target), fs.readFileSync(target, 'utf8'), { reason, force: true });
+    },
+    /**
+     * Images in `images/` folders that no note references. Images changed in the
+     * last 10 minutes are skipped: a just-pasted image may belong to an unsaved edit.
+     */
+    unusedImages({ now = Date.now(), graceMs = 10 * 60 * 1000 } = {}) {
+      const notes = [], images = [];
+      const walk = directory => {
+        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+          if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+          const absolute = path.join(directory, entry.name);
+          if (entry.isDirectory()) walk(absolute);
+          else if (entry.isFile() && noteFormats.isNotePath(entry.name)) notes.push(absolute);
+          else if (entry.isFile() && path.basename(directory) === 'images' && noteImages.IMAGE_FILE.test(entry.name)) images.push(absolute);
+        }
+      };
+      walk(root);
+      const used = new Set();
+      for (const note of notes) {
+        let text; try { text = fs.readFileSync(note, 'utf8'); } catch { continue; }
+        for (const ref of noteImages.imageReferences(text)) used.add(path.resolve(path.dirname(note), ref.path));
+      }
+      return images.filter(file => !used.has(file)).map(file => ({ file, stat: fs.statSync(file) }))
+        .filter(({ stat }) => now - stat.mtimeMs >= graceMs)
+        .map(({ file, stat }) => ({ path: toRelative(file), size: stat.size, updatedAt: stat.mtimeMs }))
+        .sort((a, b) => a.path.localeCompare(b.path, 'zh-CN'));
+    },
+    /** Re-checks each requested image against a fresh scan; only still-unused ones are returned. */
+    confirmUnusedImages(paths) {
+      if (!Array.isArray(paths) || paths.length > 5000) throw new Error('无效的图片列表');
+      const unused = new Set(this.unusedImages().map(item => item.path));
+      return paths.filter(item => typeof item === 'string' && unused.has(item)).map(item => resolveSafe(item));
     },
     remove(relativePath) {
       const target = resolveSafe(relativePath);

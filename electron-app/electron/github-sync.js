@@ -3,9 +3,9 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const defaultGit = require("isomorphic-git");
 const { createPkbPolicy, assertRemoteGovernorsAllowed } = require("./pkb-policy");
-const { assertTaskReferences } = require("./task-sync-data");
+const { assertTaskReferences, planTaskMerge, finishTaskMerge, describeTaskSide } = require("./task-sync-data");
 
-const EXTENSIONS = new Set([".md", ".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+const EXTENSIONS = new Set([".md", ".html", ".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 // Only the two Zen Task stores participate; arbitrary JSON may contain secrets
 // or device-specific configuration and must remain outside the sync scope.
 const TASK_FILE = "Journal/task-module.json";
@@ -21,6 +21,17 @@ function allowed(file) {
   }
   return !file.split("/").some((part) => part.startsWith(".")) &&
     (EXTENSIONS.has(path.posix.extname(file).toLowerCase()) || TASK_DATA_FILES.has(file));
+}
+
+// Only HTML notes created by DM sync. Saved or exported web pages in the vault
+// stay local, whatever their size, so the marker is checked before size limits.
+const DM_HTML_MARKER = /<meta\s+name=["']dm-note["']/i;
+const isHtml = (file) => path.posix.extname(file).toLowerCase() === ".html";
+function managedHtml(head) { return DM_HTML_MARKER.test(Buffer.from(head).subarray(0, 4096).toString("utf8")); }
+function readHead(target) {
+  const buffer = Buffer.alloc(4096);
+  const fd = fs.openSync(target, "r");
+  try { return buffer.subarray(0, fs.readSync(fd, buffer, 0, buffer.length, 0)); } finally { fs.closeSync(fd); }
 }
 
 function validateTaskData(file, content, source) {
@@ -165,6 +176,7 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
         if (item.isSymbolicLink()) throw new Error(`不支持同步符号链接：${file}`);
         if (item.isDirectory()) { walk(target, file, depth + 1); continue; }
         if (!item.isFile() || !allowed(file)) continue;
+        if (isHtml(file) && !managedHtml(readHead(target))) continue;
         safeTarget(file);
         const stat = fs.statSync(target);
         if (stat.size > LIMITS.fileBytes) throw new Error(`单文件超过 10 MiB：${file}`);
@@ -230,6 +242,7 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
         validatePath(file);
         if (item.type !== "blob" || !["100644", "100755"].includes(String(item.mode))) throw new Error(`远端文件不是普通文件：${file}`);
         const { blob } = await git.readBlob({ ...options, oid: item.oid });
+        if (isHtml(file) && !managedHtml(blob)) continue;
         if (blob.length > LIMITS.fileBytes) throw new Error(`远端文件超过 10 MiB：${file}`);
         validateTaskData(file, Buffer.from(blob), "远端");
         bytes += blob.length;
@@ -288,6 +301,8 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
       validatePaths(Object.keys(pending.base));
       validatePaths(Object.keys(pending.target));
       for (const file of pending.changes) validatePath(file);
+      if (pending.taskMergeBase !== undefined && (!/^[a-f0-9]{40}$/.test(pending.taskMergeBase) ||
+          !pending.changes.includes(TASK_FILE) || !pending.target[TASK_FILE])) throw new Error("invalid-task-recovery");
       return pending;
     } catch { throw new Error("未完成同步的恢复记录损坏，请先检查同步备份，未修改笔记。"); }
   }
@@ -302,6 +317,11 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
       const target = pending.target[file] || null;
       if ((remote.files[file] || null) === target && (local.files[file] || null) === target) {
         if (target) base[file] = target; else delete base[file];
+      } else if (file === TASK_FILE && pending.taskMergeBase && (remote.files[file] === target || pending.taskMergePushed || pending.taskMergeInstalled)) {
+        // A completed push may already have been followed by another device's
+        // edits. Compare with the local version before the failed write, or
+        // with the merged version if it was already installed locally.
+        base[file] = pending.taskMergeInstalled || local.files[file] === target ? target : pending.taskMergeBase;
       }
     }
     return base;
@@ -312,14 +332,15 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
     // and then accidentally delete its alias in the same synchronization.
     validatePaths([...new Set([...Object.keys(local.files), ...Object.keys(remote.files)])]);
     const merged = { ...remote.entries };
-    for (const file of plan.uploads) merged[file] = { oid: local.files[file], mode: "100644", type: "blob" };
+    for (const file of plan.uploads) merged[file] = { oid: plan.writeData?.[file] ? oidOf(plan.writeData[file]) : local.files[file], mode: "100644", type: "blob" };
     for (const item of plan.deletions) if (item.side === "remote") delete merged[item.path];
     // 非笔记文件在远端保持原样，但也不能与新笔记路径产生文件/目录冲突。
     validatePaths(Object.keys(merged));
     const synced = Object.keys(merged).filter(allowed);
     let bytes = 0;
+    const mergedBytes = file => plan.writeData?.[file] ?? (merged[file].oid === local.files[file] ? local.data[file] : remote.data[file]);
     for (const file of synced) {
-      const data = merged[file].oid === local.files[file] ? local.data[file] : remote.data[file];
+      const data = mergedBytes(file);
       if (data.length > LIMITS.fileBytes) throw new Error(`合并后单文件超过 10 MiB：${file}`);
       bytes += data.length;
     }
@@ -329,7 +350,7 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
     if (!plan.conflicts.length) {
       const mergedData = Object.create(null);
       for (const file of TASK_DATA_FILES) {
-        if (merged[file]) mergedData[file] = merged[file].oid === local.files[file] ? local.data[file] : remote.data[file];
+        if (merged[file]) mergedData[file] = mergedBytes(file);
       }
       const taskState = (data) => ({
         tasks: data[TASK_FILE] ? validateTaskData(TASK_FILE, data[TASK_FILE], "待同步") : [],
@@ -341,6 +362,7 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
   }
 
   function conflictOptions(p, file) {
+    if (file === TASK_FILE && p.taskMerge) return ["tasks"];
     const bothExist = Boolean(p.local.files[file] && p.remote.files[file]);
     return ["local", "remote", ...(!TASK_DATA_FILES.has(file) ? ["both"] : []),
       ...(bothExist && path.posix.extname(file).toLowerCase() === ".md" ? ["combine"] : [])];
@@ -349,7 +371,10 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
   function describe(p) {
     return { id: p.id, uploads: p.uploads, downloads: p.downloads, deletions: p.deletions,
       conflicts: p.conflicts, conflictDirectory: p.conflictDirectory, resolutions: p.resolutions || [],
+      taskMerge: p.taskMerge ? { automatic: p.taskMerge.automatic } : null,
       conflictDetails: p.conflicts.map((file) => ({ path: file, options: conflictOptions(p, file),
+        ...(file === TASK_FILE && p.taskMerge ? { tasks: Array.from(p.taskMerge.conflicts.values(), task =>
+          ({ id: task.id, title: task.title, localDeleted: !task.local, remoteDeleted: !task.remote })) } : {}),
         localDeleted: !p.local.files[file], remoteDeleted: !p.remote.files[file] })),
       counts: { uploads: p.uploads.length, downloads: p.downloads.length,
         deletions: p.deletions.length, conflicts: p.conflicts.length } };
@@ -360,10 +385,15 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
     return prepared;
   }
 
-  function inspectConflict({ previewId, path: file } = {}) {
+  function inspectConflict({ previewId, path: file, taskId } = {}) {
     const p = requirePreview(previewId);
     if (!p.conflicts.includes(file)) throw new Error("此文件不在当前冲突列表中。");
-    const text = TASK_DATA_FILES.has(file) || path.posix.extname(file).toLowerCase() === ".md";
+    if (file === TASK_FILE && p.taskMerge) {
+      const task = p.taskMerge.conflicts.get(taskId);
+      if (!task) throw new Error("此任务不在当前冲突列表中。");
+      return { path: file, taskId, local: describeTaskSide(task.base, task.local), remote: describeTaskSide(task.base, task.remote) };
+    }
+    const text = TASK_DATA_FILES.has(file) || [".md", ".html"].includes(path.posix.extname(file).toLowerCase());
     const side = (snapshot) => {
       const data = snapshot.data[file];
       if (!data) return { deleted: true };
@@ -390,18 +420,23 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
         }
       }
       if (!same(scanLocal().files, p.local.files)) throw new Error("本地笔记已变化，请重新预览。");
-      const local = { files: { ...p.local.files }, data: { ...p.local.data } };
-      const next = { ...p, id: crypto.randomUUID(), local, sourceLocal: p.local,
+      const next = { ...p, id: crypto.randomUUID(),
         uploads: [...p.uploads], downloads: [...p.downloads], deletions: [...p.deletions],
-        conflicts: [], resolutions: [], writeData: Object.create(null) };
+        conflicts: [], resolutions: [], writeData: { ...p.writeData } };
       const write = (file, data) => {
-        local.data[file] = data; local.files[file] = oidOf(data);
         next.uploads.push(file); next.downloads.push(file); next.writeData[file] = data;
       };
-      for (const { path: file, strategy } of resolutions) {
+      for (const { path: file, strategy, tasks } of resolutions) {
         const resolution = { path: file, strategy };
         const l = p.local.data[file], r = p.remote.data[file];
-        if (strategy === "combine") {
+        if (strategy === "tasks") {
+          if (!Array.isArray(tasks)) throw new Error("请为每项冲突任务选择一个版本。");
+          stageTaskMerge(next, tasks);
+          for (const { id, strategy: choice } of tasks) {
+            next.resolutions.push({ path: file, taskId: id, title: p.taskMerge.conflicts.get(id).title, strategy: choice });
+          }
+          continue;
+        } else if (strategy === "combine") {
           write(file, Buffer.concat([l, Buffer.from("\n\n---\n\n## 远端版本（拼接保留）\n\n"), r]));
         } else if (strategy === "remote" || (strategy === "both" && !l)) {
           if (r) next.downloads.push(file); else next.deletions.push({ path: file, side: "local" });
@@ -412,7 +447,7 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
             const stem = file.slice(0, -ext.length);
             let copy;
             do { copy = `${stem}.remote-${crypto.randomUUID().slice(0, 8)}${ext}`; }
-            while (Object.hasOwn(local.files, copy) || Object.hasOwn(p.remote.entries, copy) || fs.existsSync(path.join(root, copy)));
+            while (Object.hasOwn(p.local.files, copy) || Object.hasOwn(next.writeData, copy) || Object.hasOwn(p.remote.entries, copy) || fs.existsSync(path.join(root, copy)));
             write(copy, r);
             resolution.copyPath = copy;
           }
@@ -421,10 +456,39 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
       }
       // Validate all choices together, including task/project references, before
       // changing the prepared plan. Resolving only stages a plan, never files.
-      validateMerged(local, p.remote, next);
+      validateMerged(p.local, p.remote, next);
       prepared = next;
       return describe(next);
     });
+  }
+
+  function stageTaskMerge(p, choices) {
+    const bytes = finishTaskMerge(p.taskMerge, choices);
+    p.writeData[TASK_FILE] = bytes;
+    const oid = oidOf(bytes);
+    if (p.local.files[TASK_FILE] !== oid) p.downloads.push(TASK_FILE);
+    if (p.remote.files[TASK_FILE] !== oid) p.uploads.push(TASK_FILE);
+  }
+
+  async function prepareTaskMerge(p) {
+    if (!p.conflicts.includes(TASK_FILE) || !p.local.data[TASK_FILE] || !p.remote.data[TASK_FILE]) return;
+    const oid = p.base[TASK_FILE];
+    if (!oid && !state.taskBaselineKnown) return;
+    let baseBytes = null;
+    if (oid) {
+      // Existing installations already cache the last synced blob by OID.
+      // If that object has been lost, keep both whole-file versions available.
+      try {
+        baseBytes = Buffer.from((await git.readBlob({ ...options, oid })).blob);
+        if (oidOf(baseBytes) !== oid) return;
+        validateTaskData(TASK_FILE, baseBytes, "基准");
+      } catch { return; }
+    }
+    p.taskMerge = planTaskMerge(baseBytes, p.local.data[TASK_FILE], p.remote.data[TASK_FILE]);
+    if (p.taskMerge && !p.taskMerge.conflicts.size) {
+      p.conflicts = p.conflicts.filter(file => file !== TASK_FILE);
+      stageTaskMerge(p);
+    }
   }
 
   async function preview() {
@@ -433,10 +497,12 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
       const remote = await readRemote();
       const local = scanLocal();
       const base = effectiveBase(local, remote);
-      const plan = planChanges(base, local.files, remote.files);
+      const plan = { id: crypto.randomUUID(), ...planChanges(base, local.files, remote.files),
+        base, local, remote, writeData: Object.create(null) };
+      await prepareTaskMerge(plan);
       validateMerged(local, remote, plan);
-      const conflictDirectory = exportConflicts(plan.conflicts, local, remote);
-      prepared = { id: crypto.randomUUID(), ...plan, local, remote, base, conflictDirectory };
+      plan.conflictDirectory = exportConflicts(plan.conflicts, local, remote);
+      prepared = plan;
       return describe(prepared);
     });
   }
@@ -487,6 +553,10 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
         try {
           fs.writeFileSync(temporary, data[file], { mode: 0o600, flag: "wx" });
           fs.renameSync(temporary, target);
+          if (file === TASK_FILE && pending.taskMergeBase) {
+            pending.taskMergeInstalled = true;
+            atomicJson(pendingFile, pending);
+          }
         } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
       }
     } catch {
@@ -501,7 +571,7 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
       if (!p || p.id !== previewId) throw new Error("预览已失效，请重新预览差异。");
       prepared = null;
       if (p.conflicts.length) throw new Error("存在冲突，请先在界面选择处理方式。");
-      const sourceLocal = p.sourceLocal || p.local;
+      const sourceLocal = p.local;
       if (!background && !same(scanLocal().files, sourceLocal.files)) throw new Error("本地笔记已变化，请重新预览。");
       const remote = await readRemote();
       if (remote.head !== p.remote.head) throw new Error("远端已变化，请重新预览，不会覆盖其他电脑的提交。");
@@ -512,7 +582,7 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
       const outgoing = [...p.uploads, ...p.deletions.filter((item) => item.side === "remote").map((item) => item.path)];
       if (!changes.length && !outgoing.length) {
         const localChanges = !same(scanLocal().files, target);
-        const next = { ...state, base: target, lastSync: new Date().toISOString(), commit: remote.head };
+        const next = { ...state, base: target, taskBaselineKnown: true, lastSync: new Date().toISOString(), commit: remote.head };
         atomicJson(stateFile, next);
         state = next;
         if (fs.existsSync(pendingFile)) fs.unlinkSync(pendingFile);
@@ -526,11 +596,14 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
         fs.writeFileSync(dest, data, { flag: "wx", mode: 0o600 });
       }
       const pending = { base: p.base, target, changes, uploads: outgoing, backup, remoteHead: remote.head };
+      if (p.taskMerge && changes.includes(TASK_FILE)) {
+        pending.taskMergeBase = await git.writeBlob({ ...options, blob: sourceLocal.data[TASK_FILE] });
+      }
       atomicJson(path.join(backup, "manifest.json"), pending);
       atomicJson(pendingFile, pending);
       let head = remote.head;
       if (outgoing.length) {
-        for (const file of p.uploads) await git.writeBlob({ ...options, blob: p.local.data[file] });
+        for (const file of p.uploads) await git.writeBlob({ ...options, blob: p.writeData[file] ?? p.local.data[file] });
         const tree = await writeTree(merged);
         const timestamp = Math.floor(Date.now() / 1000);
         const author = { name: "DanceMonkey Notes", email: "notes@dancemonkey.local", timestamp, timezoneOffset: 0 };
@@ -542,11 +615,15 @@ function createGitHubSync({ root, directory, git = defaultGit, http, getToken, w
           const result = await git.push({ ...await connection(), remote: "origin", ref: state.binding.branch, remoteRef: state.binding.branch, force: false });
           if (result.error || result.ok === false) throw new Error("push-rejected");
         } catch { throw new Error("上传未确认成功（可能是远端并发更新、分支保护或网络中断）。本地笔记未被覆盖，请重新预览。"); }
+        if (pending.taskMergeBase) {
+          pending.taskMergePushed = true;
+          atomicJson(pendingFile, pending);
+        }
       }
       const commit = () => {
         const applied = applyFiles(pending, { ...remote.data, ...p.writeData }, sourceLocal.files);
         if (!same(scanLocal().files, applied)) throw new Error("同步落盘后检测到外部修改，已保留恢复记录，请重新预览。");
-        const next = { ...state, base: target, lastSync: new Date().toISOString(), commit: head };
+        const next = { ...state, base: target, taskBaselineKnown: true, lastSync: new Date().toISOString(), commit: head };
         atomicJson(stateFile, next);
         state = next;
         fs.unlinkSync(pendingFile);

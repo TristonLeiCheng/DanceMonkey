@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const stem = file => path.posix.basename(file).replace(/\.(md|html)$/i, '');
 const { createHash, randomUUID } = require('node:crypto');
 
 const MAX_BYTES = 32 * 1024 * 1024;
@@ -7,7 +8,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 function identity(root, notePath) {
   if (typeof root !== 'string' || !path.isAbsolute(root) || typeof notePath !== 'string' || !notePath || path.isAbsolute(notePath)) throw new Error('无效的对话所属笔记。');
   const base = path.resolve(root), absolute = path.resolve(base, notePath.replaceAll('\\', '/'));
-  if (!absolute.startsWith(base + path.sep) || !/\.md$/i.test(absolute)) throw new Error('无效的对话所属笔记。');
+  if (!absolute.startsWith(base + path.sep) || !/\.(md|html)$/i.test(absolute)) throw new Error('无效的对话所属笔记。');
   const relative = path.relative(base, absolute).replaceAll('\\', '/');
   return process.platform === 'win32' ? { root: base.toLowerCase(), path: relative.toLowerCase() } : { root: base, path: relative };
 }
@@ -134,7 +135,7 @@ function createNoteChatStore(userDataPath) {
       const moves = index.moves.slice(version);
       const source = item => {
         const nextPath = remap(item.path, moves);
-        return { ...item, path: nextPath, title: nextPath !== item.path && item.title === path.posix.basename(item.path, '.md') ? path.posix.basename(nextPath, '.md') : item.title };
+        return { ...item, path: nextPath, title: nextPath !== item.path && item.title === stem(item.path) ? stem(nextPath) : item.title };
       };
       if (remap(stored.path, moves) !== id.path) throw new Error('对话与笔记路径不匹配，原记录已保留。');
       const data = { references: stored.references.map(source), messages: stored.messages.map(message => message.role === 'assistant' ? { ...message, sources: message.sources.map(source) } : message) };
@@ -260,7 +261,7 @@ function createNoteChatStore(userDataPath) {
         if (signature) { index.files[key] = signature; changed = true; }
       }
       return { ...item, path: nextPath, moveVersion: index.moves.length,
-        title: nextPath !== item.path && item.title === path.posix.basename(item.path, '.md') ? path.posix.basename(nextPath, '.md') : item.title };
+        title: nextPath !== item.path && item.title === stem(item.path) ? stem(nextPath) : item.title };
     });
     if (changed) atomic(loc.index, index);
     return result;

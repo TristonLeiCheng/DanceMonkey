@@ -1,5 +1,6 @@
 const model = require('../src/note-details-model');
 const home = require('../src/notes-home');
+const { readableText } = require('../src/html-note-model');
 
 const caches = new WeakMap();
 async function inspectWorkspace(workspace, relativePath, currentText) {
@@ -14,7 +15,7 @@ async function inspectWorkspace(workspace, relativePath, currentText) {
   if (!current) throw new Error('笔记已移动，请重新打开');
   const cache = caches.get(workspace) || new Map();
   caches.set(workspace, cache);
-  const notes = [model.parseNote({ ...current, content: currentText ?? disk })];
+  const notes = [model.parseNote({ ...current, content: currentText ?? readableText(relativePath, disk) })];
   let bytes = 0, scanned = 0, omitted = 0, unreadable = 0;
   for (const file of all) {
     if (file.path === relativePath || !home.isPersonal(file)) continue;
@@ -24,7 +25,7 @@ async function inspectWorkspace(workspace, relativePath, currentText) {
       const stamp = `${file.updatedAt}:${file.size}`;
       let entry = cache.get(file.path);
       if (entry?.stamp !== stamp) {
-        entry = { stamp, note: model.parseNote({ ...file, content: workspace.read(file.path) }) };
+        entry = { stamp, note: model.parseNote({ ...file, content: readableText(file.path, workspace.read(file.path)) }) };
         cache.set(file.path, entry);
       }
       notes.push(entry.note);

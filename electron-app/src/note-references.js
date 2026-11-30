@@ -5,7 +5,7 @@
 })(globalThis, () => {
   const MAX_REFERENCES = 8;
   const version = item => Number.isSafeInteger(item.moveVersion) && item.moveVersion >= 0 ? { moveVersion: item.moveVersion } : {};
-  const safePath = path => typeof path === 'string' && /\.md$/i.test(path) && !/[\\:\u0000-\u001f]/.test(path)
+  const safePath = path => typeof path === 'string' && /\.(md|html)$/i.test(path) && !/[\\:\u0000-\u001f]/.test(path)
     && path.split('/').every(part => part && part !== '..' && !part.startsWith('.'));
   function cleanReferences(items) {
     if (!Array.isArray(items)) return [];

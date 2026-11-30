@@ -1,5 +1,5 @@
 import model from './note-details-model.js';
-import { create as createNoteAi } from './note-ai.mjs';
+import { create as createNoteAi, prefill as prefillAi } from './note-ai.mjs';
 export { model };
 
 const drafts = new Map(), tabs = new Map();
@@ -10,6 +10,11 @@ const icons = {
   links: '<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/>',
   ai: '<path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z"/>',
 };
+/** Opens a tab (and optionally an AI draft) the next time this note's details are created. */
+export function prepare(root, path, { tab, draft } = {}) {
+  if (tab) tabs.set(`${root}\0${path}`, tab);
+  if (draft) prefillAi(root, path, draft);
+}
 export function markup() {
   return `<aside class="note-details-panel" id="note-details-panel" aria-label="文档详情" hidden></aside>
     <nav class="note-details-rail" aria-label="文档侧栏">${[['metadata', '信息', '文档信息与元数据'], ['links', '双链', '双链信息'], ['ai', 'AI', '笔记 AI 助手']].map(([tab, label, title]) =>
@@ -116,7 +121,7 @@ export function create({ host, path, root, getText, replaceText, inspect, save, 
     }
     if (event.target.closest('[data-details-template]')) {
       if (draft.yaml.trim()) { message('已有元数据，请直接编辑字段；常用字段只插入到空白区域。'); return; }
-      const input = panel.querySelector('textarea'); input.value = `title: ${JSON.stringify(path.split('/').at(-1).replace(/\.md$/i, ''))}\ntags: []\naliases: []`;
+      const input = panel.querySelector('textarea'); input.value = `title: ${JSON.stringify(path.split('/').at(-1).replace(/\.(md|html)$/i, ''))}\ntags: []\naliases: []`;
       input.dispatchEvent(new Event('input')); input.focus(); return;
     }
     const link = event.target.closest('[data-details-path]');

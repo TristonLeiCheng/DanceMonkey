@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 let notesGeneration = 0;
 const notesReady = ipcRenderer.invoke("githubSync:generation").then((value) => { notesGeneration = value; });
@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld("lumen", {
     read: () => ipcRenderer.invoke("note:read"),
     write: content => writeNotes("note:write", content),
     saveCopy: content => ipcRenderer.invoke("note:save-copy", content),
+    export: (format, path, root) => ipcRenderer.invoke("note:export", format, path, root),
     tasks: {
       load: () => ipcRenderer.invoke("note:tasks-load"),
       addTasksBatch: inputs => writeNotes("note:tasks-add", inputs),
@@ -83,7 +84,7 @@ contextBridge.exposeInMainWorld("lumen", {
     list: () => ipcRenderer.invoke("workspace:list"),
     read: (path) => ipcRenderer.invoke("workspace:read", path),
     write: (path, content, expected) => writeNotes("workspace:write", path, expected === undefined ? content : { text: content, expected }),
-    createFile: (parent, name) => writeNotes("workspace:createFile", parent, name),
+    createFile: (parent, name, format) => writeNotes("workspace:createFile", parent, name, format || "md"),
     createNote: (input) => writeNotes("workspace:createNote", input),
     createFolder: (parent, name) => writeNotes("workspace:createFolder", parent, name),
     setAppearance: (path, appearance, root) => writeNotes("workspace:setAppearance", path, appearance, root),
@@ -108,6 +109,7 @@ contextBridge.exposeInMainWorld("lumen", {
     validate: payload => ipcRenderer.invoke('noteAi:validate', payload),
     list: payload => ipcRenderer.invoke('noteAi:list', payload),
     chat: payload => ipcRenderer.invoke('noteAi:chat', payload),
+    transform: payload => ipcRenderer.invoke('noteAi:transform', payload),
     cancel: requestId => ipcRenderer.invoke('noteAi:cancel', requestId),
     onChunk: callback => {
       const listener = (_event, payload) => callback(payload);
@@ -267,6 +269,49 @@ contextBridge.exposeInMainWorld("lumen", {
     updateProject: (id, input) => writeNotes("zentask:updateProject", id, input),
     deleteMilestone: (projectId, milestoneId, reassignTo) => writeNotes("zentask:deleteMilestone", projectId, milestoneId, reassignTo),
     deleteProject: (id) => writeNotes("zentask:deleteProject", id),
+  },
+  bookmarkCredentials: {
+    get: id => ipcRenderer.invoke('bookmarkCredentials:get', id),
+    save: input => ipcRenderer.invoke('bookmarkCredentials:save', input),
+    remove: input => ipcRenderer.invoke('bookmarkCredentials:remove', input),
+    reveal: input => ipcRenderer.invoke('bookmarkCredentials:reveal', input),
+    copy: input => ipcRenderer.invoke('bookmarkCredentials:copy', input),
+    generate: () => ipcRenderer.invoke('bookmarkCredentials:generate'),
+    onChanged: callback => {
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('bookmarkCredentials:changed', listener);
+      return () => ipcRenderer.removeListener('bookmarkCredentials:changed', listener);
+    },
+    onHide: callback => {
+      const listener = () => callback();
+      ipcRenderer.on('bookmarkCredentials:hide', listener);
+      return () => ipcRenderer.removeListener('bookmarkCredentials:hide', listener);
+    },
+  },
+  bookmarksSync: {
+    status: () => ipcRenderer.invoke('bookmarksSync:status'),
+    configure: input => ipcRenderer.invoke('bookmarksSync:configure', input),
+    unbind: () => ipcRenderer.invoke('bookmarksSync:unbind'),
+    setAuto: enabled => ipcRenderer.invoke('bookmarksSync:setAuto', enabled),
+    preview: () => ipcRenderer.invoke('bookmarksSync:preview'),
+    apply: input => ipcRenderer.invoke('bookmarksSync:apply', input),
+    sync: () => ipcRenderer.invoke('bookmarksSync:sync'),
+    backups: () => ipcRenderer.invoke('bookmarksSync:backups'),
+    restore: id => ipcRenderer.invoke('bookmarksSync:restore', id),
+    openBackup: () => ipcRenderer.invoke('bookmarksSync:openBackup'),
+    onChanged: callback => {
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('bookmarksSync:changed', listener);
+      return () => ipcRenderer.removeListener('bookmarksSync:changed', listener);
+    },
+  },
+  bookmarks: {
+    load: () => ipcRenderer.invoke("bookmarks:load"),
+    change: command => ipcRenderer.invoke("bookmarks:change", command),
+    undo: revision => ipcRenderer.invoke("bookmarks:undo", revision),
+    browse: kind => ipcRenderer.invoke("bookmarks:browse", kind),
+    pathForFile: file => webUtils.getPathForFile(file),
+    pathKind: path => ipcRenderer.invoke("bookmarks:pathKind", path),
   },
   quickAccess: {
     list: () => ipcRenderer.invoke("quickAccess:list"),

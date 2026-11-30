@@ -531,7 +531,8 @@ function createPkb(root) {
     return value || "未命名笔记";
   }
 
-  function createNote({ type, title, parent } = {}) {
+  function createNote({ type, title, parent, format = "md" } = {}) {
+    const extension = format === "html" ? ".html" : ".md";
     if (!NOTE_TYPES.includes(type)) {
       throw new Error(`不支持的笔记类型：${type}，可选：${NOTE_TYPES.join(", ")}`);
     }
@@ -542,10 +543,10 @@ function createPkb(root) {
     fs.mkdirSync(parentAbsolute, { recursive: true });
 
     const baseName = safeFileBaseName(resolvedTitle);
-    let candidate = path.join(parentAbsolute, `${baseName}.md`);
+    let candidate = path.join(parentAbsolute, `${baseName}${extension}`);
     let index = 2;
     while (fs.existsSync(candidate)) {
-      candidate = path.join(parentAbsolute, `${baseName} ${index}.md`);
+      candidate = path.join(parentAbsolute, `${baseName} ${index}${extension}`);
       index += 1;
     }
 
@@ -566,7 +567,8 @@ function createPkb(root) {
         sensitivity: type === "person" ? "sensitive" : "normal",
       }) + body;
 
-    writeAtomicNew(candidate, content);
+    // Required lazily: html-note-model pulls in the Markdown renderer.
+    writeAtomicNew(candidate, extension === ".html" ? require("../src/html-note-model").fromMarkdown(content, resolvedTitle) : content);
     return { path: path.relative(resolvedRoot, candidate).replaceAll("\\", "/") };
   }
 
@@ -618,7 +620,7 @@ function createPkb(root) {
           visit(absolute);
           continue;
         }
-        if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".md")) continue;
+        if (!entry.isFile() || !/\.(md|html)$/i.test(entry.name)) continue;
 
         let stat;
         try {
@@ -638,6 +640,7 @@ function createPkb(root) {
         let content = "";
         try {
           content = fs.readFileSync(absolute, "utf8");
+          if (/\.html$/i.test(entry.name)) content = require("../src/html-note-model").projectFile(content);
         } catch {
           skipped += 1;
           continue;

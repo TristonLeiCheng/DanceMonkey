@@ -243,7 +243,7 @@ try {
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.note-preview h1')).color`), 'rgb(187, 119, 204)');
   await closeDocument('本周计划.md');
   await evaluate(`${appearanceRow('双链主笔记.md')}.querySelector('[data-action="tree-open"]').click()`);
-  await waitFor(() => evaluate(`document.querySelectorAll('.note-details-rail button').length===2`), {process:electron});
+  await waitFor(() => evaluate(`[...document.querySelectorAll('.note-details-rail [data-details-tab]')].map(b=>b.dataset.detailsTab).join()==='metadata,links,ai'`), {process:electron});
   assert.equal(await evaluate(`Math.round(document.querySelector('.note-details-rail').getBoundingClientRect().width)`), 44);
   assert.equal(await evaluate(`document.querySelector('.note-details-panel').hidden`), true);
   await evaluate(`document.querySelector('[data-details-tab="metadata"]').click()`);
@@ -290,14 +290,14 @@ try {
   await send('Emulation.clearDeviceMetricsOverride');
   await evaluate(`(()=>{localStorage.setItem('lumen-workspace-theme','dark');window.dispatchEvent(new StorageEvent('storage',{key:'lumen-workspace-theme',storageArea:localStorage}));})()`);
   await evaluate(`document.querySelector('[data-details-tab="links"]').click();document.querySelector('[data-details-path="关联笔记.md"]').click()`);
-  await waitFor(() => evaluate(`document.querySelector('.ws-doc-name')?.textContent==='关联笔记.md'`), {process:electron});
+  await waitFor(() => evaluate(`document.querySelector('.ws-doc-name')?.textContent==='关联笔记'`), {process:electron});
   assert.equal(await evaluate(`document.querySelector('.ws-note-metadata')?.textContent.includes('标签')`), true);
   await checkSidebar();
   await evaluate(`${appearanceRow('双链主笔记.md')}.querySelector('[data-action="tree-open"]').click()`);
   await popout();
   const detailsDocument = await waitFor(() => documentTarget('双链主笔记.md'), {process:electron});
   await switchTo(detailsDocument);
-  await waitFor(() => evaluate(`document.querySelectorAll('.note-details-rail button').length===2`), {process:electron});
+  await waitFor(() => evaluate(`[...document.querySelectorAll('.note-details-rail [data-details-tab]')].map(b=>b.dataset.detailsTab).join()==='metadata,links,ai'`), {process:electron});
   await evaluate(`document.querySelector('[data-details-tab="metadata"]').click()`);
   await evaluate(`(()=>{const input=document.querySelector('[data-details-yaml]');input.value+=${JSON.stringify('\nstatus: reviewing')};input.dispatchEvent(new Event('input'));})()`);
   await waitFor(() => fs.readFileSync(path.join(activeRoot,'双链主笔记.md'),'utf8').includes('status: reviewing'), {process:electron});
@@ -311,7 +311,7 @@ try {
   for (const type of ['blank','note','daily','meeting','project','person']) {
     await evaluate(`document.querySelector('[data-action="home-new"][data-value="${type}"]').click()`);
     await waitFor(() => evaluate(`Boolean(document.querySelector('[data-home-create]'))`), {process:electron});
-    await evaluate(`(()=>{const form=document.querySelector('[data-home-create]'); form.elements.title.value='主页测试-${type}';form.requestSubmit();})()`);
+    await evaluate(`(()=>{const form=document.querySelector('[data-home-create]'); form.elements.title.value='主页测试-${type}';form.querySelector('[data-home-markdown]').click();})()`);
     await popout();
     const doc = await waitFor(() => documentTarget('主页测试-'+type+'.md'), {process:electron});
     const file = await evaluate(`window.lumen.workspace.list().then(result=>window.DMNotesHome.filesFromTree(result.tree).find(file=>file.name==='主页测试-${type}.md'))`);

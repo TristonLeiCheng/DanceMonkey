@@ -86,6 +86,22 @@ test("two local clients upload, download, merge different files and propagate de
   assert.equal(JSON.stringify(status).includes("FAKE_TOKEN"), false);
 });
 
+test("only DM-created HTML notes sync; saved web pages stay local even when large", async (t) => {
+  const fixture = setup(t);
+  const a = fixture.client("a"), b = fixture.client("b");
+  const note = '<!doctype html>\n<html><head><meta charset="utf-8">\n<meta name="dm-note" content="html/1">\n<title>n</title></head><body><article class="dm-note"><p>x</p></article></body></html>';
+  a.put("笔记.html", note);
+  a.put("导出网页.html", "<html><body>" + "x".repeat(11 * 1024 * 1024) + "</body></html>");
+  const first = await a.service.preview();
+  assert.deepEqual(first.uploads, ["笔记.html"]);
+  await a.service.sync({ previewId: first.id });
+  await fixture.run(b);
+  assert.equal(b.read("笔记.html"), note);
+  assert.equal(fs.existsSync(path.join(b.root, "导出网页.html")), false);
+  b.put("别处网页.html", "<html><body>page</body></html>");
+  assert.deepEqual((await b.service.preview()).uploads, []);
+});
+
 test("tasks and projects sync both ways, including record and file deletion, without uploading other JSON", async (t) => {
   const f = setup(t), a = f.client("a"), b = f.client("b");
   const storeA = createZenTaskStore(a.root), storeB = createZenTaskStore(b.root);
@@ -139,31 +155,125 @@ test("tasks and projects sync both ways, including record and file deletion, wit
   for (const file of excluded) assert.equal(JSON.parse(a.read(file)).private, file);
 });
 
-test("different task and project edits conflict as whole files and preserve both devices", async (t) => {
+test("separate task edits merge while project conflicts still require a file choice", async t => {
   const f = setup(t), a = f.client("a"), b = f.client("b");
   const storeA = createZenTaskStore(a.root), storeB = createZenTaskStore(b.root);
   const project = storeA.addProject({ name: "共同项目" }).projects[0];
-  storeA.addTask({ title: "已有任务", projectId: project.Id });
+  const first = storeA.addTask({ title: "发送报价", projectId: project.Id }).tasks[0].Id;
+  const second = storeA.addTask({ title: "跟进客户", projectId: project.Id }).tasks[0].Id;
   await f.run(a); await f.run(b);
-  // Separate records and fields still conflict: the sync contract is file-level.
-  storeA.addTask({ title: "电脑 A 新增", projectId: project.Id });
-  storeB.addTask({ title: "电脑 B 新增", projectId: project.Id });
-  storeA.updateProject(project.Id, { goal: "电脑 A 的目标" });
-  storeB.updateProject(project.Id, { description: "电脑 B 的说明" });
+  storeA.toggleTask(first);
+  storeB.updateTask(second, { dueDate: "2026-11-28" });
+  storeA.updateProject(project.Id, { goal: "设备 A 的目标" });
+  storeB.updateProject(project.Id, { goal: "设备 B 的目标" });
   await f.run(a);
-  const head = f.command(["--git-dir", f.remote, "rev-parse", "main"]).toString();
-  const local = Object.fromEntries(TASK_FILES.map((file) => [file, b.read(file)]));
+  const local = b.read(TASK_FILE);
   const preview = await b.service.preview();
-  assert.deepEqual(preview.conflicts, TASK_FILES);
-  assert.deepEqual(preview.uploads, []);
-  assert.deepEqual(preview.downloads, []);
-  for (const file of TASK_FILES) {
-    assert.equal(fs.readFileSync(path.join(preview.conflictDirectory, "local", file), "utf8"), local[file]);
-    assert.equal(fs.readFileSync(path.join(preview.conflictDirectory, "remote", file), "utf8"), a.read(file));
+  assert.deepEqual(preview.conflicts, [PROJECT_FILE]);
+  assert.equal(preview.taskMerge.automatic, 2);
+  const resolved = await b.service.resolveConflicts({ previewId: preview.id, resolutions: [{ path: PROJECT_FILE, strategy: "local" }] });
+  assert.equal(b.read(TASK_FILE), local);
+  await b.service.sync({ previewId: resolved.id }); await f.run(a);
+  assert.equal(a.read(TASK_FILE), b.read(TASK_FILE));
+  assert.equal(storeB.load().tasks.find(task => task.Id === first).IsDone, true);
+  assert.equal(storeA.load().tasks.find(task => task.Id === second).DueDate, "2026-11-28");
+  assert.equal(storeA.load().projects[0].Goal, "设备 B 的目标");
+});
+
+test("known empty baseline merges concurrent first additions by id in background", async t => {
+  const f = setup(t), a = f.client("a"), b = f.client("b");
+  a.put("note.md", "shared"); await f.run(a); await f.run(b);
+  a.put(TASK_FILE, JSON.stringify([{ id: "a", title: "办公室" }]));
+  b.put(TASK_FILE, JSON.stringify([{ id: "b", title: "家中" }]));
+  await f.run(a);
+  const p = await b.service.preview();
+  assert.deepEqual(p.conflicts, []); assert.equal(p.taskMerge.automatic, 2);
+  await b.service.sync({ previewId: p.id, background: true }); await f.run(a);
+  assert.equal(a.read(TASK_FILE), b.read(TASK_FILE));
+  assert.deepEqual(JSON.parse(a.read(TASK_FILE)).map(task => task.id).sort(), ["a", "b"]);
+});
+
+test("choose individual tasks, keep independent changes, and recover the chosen merge after a disk failure", async t => {
+  const f = setup(t), a = f.client("a"); let b = f.client("b");
+  const pack = items => JSON.stringify({ schemaVersion: 1, Extra: { keep: true }, items });
+  const task = (id, title) => ({ id, title });
+  const old = [task("x", "报价"), task("y", "合同")];
+  a.put(TASK_FILE, pack(old)); await f.run(a); await f.run(b);
+  a.put(TASK_FILE, pack([{ ...old[0], DueDate: "2026-12-01" }, task("remote", "远端新增")]));
+  const local = pack([{ ...old[0], DueDate: "2026-12-03" }, { ...old[1], notes: "补充合同" }, task("local", "本地新增")]);
+  b.put(TASK_FILE, local); await f.run(a);
+  const p = await b.service.preview();
+  assert.deepEqual(p.conflicts, [TASK_FILE]);
+  assert.deepEqual(p.conflictDetails[0].tasks.map(row => row.title), ["报价", "合同"]);
+  const inspect = id => b.service.inspectConflict({ previewId: p.id, path: TASK_FILE, taskId: id });
+  assert.match(inspect("x").local.text, /截止日期.*12-03/);
+  assert.match(inspect("x").remote.text, /截止日期.*12-01/);
+  assert.equal(inspect("y").remote.deleted, true);
+  const resolve = tasks => b.service.resolveConflicts({ previewId: p.id, resolutions: [{ path: TASK_FILE, strategy: "tasks", tasks }] });
+  for (const ids of [[], ["x", "x"], ["x", "wrong"]]) {
+    await assert.rejects(resolve(ids.map(id => ({ id, strategy: "local" }))), /冲突任务/);
   }
-  await assert.rejects(b.service.sync({ previewId: preview.id }), /冲突/);
-  for (const file of TASK_FILES) assert.equal(b.read(file), local[file]);
-  assert.equal(f.command(["--git-dir", f.remote, "rev-parse", "main"]).toString(), head);
+  await assert.rejects(b.service.resolveConflicts({ previewId: p.id, resolutions: [{ path: TASK_FILE, strategy: "local" }] }), /无效/);
+  const resolved = await resolve([{ id: "x", strategy: "local" }, { id: "y", strategy: "remote" }]);
+  assert.equal(b.read(TASK_FILE), local);
+  const rename = fs.renameSync;
+  fs.renameSync = (src, dest) => {
+    if (dest === path.join(fs.realpathSync(b.root), TASK_FILE)) throw new Error("disk unavailable");
+    return rename(src, dest);
+  };
+  try { await assert.rejects(b.service.sync({ previewId: resolved.id }), /本地写入未完成/); }
+  finally { fs.renameSync = rename; }
+  assert.equal(b.read(TASK_FILE), local);
+  // A third edit can reach GitHub while the interrupted device is offline.
+  await f.run(a);
+  const advanced = JSON.parse(a.read(TASK_FILE)).items;
+  advanced.find(t => t.id === "remote").title = "远端后来修改";
+  a.put(TASK_FILE, pack(advanced)); await f.run(a);
+  b = f.client("b");
+  const retry = await b.service.preview();
+  assert.deepEqual(retry.conflicts, []); assert.deepEqual(retry.downloads, [TASK_FILE]);
+  await b.service.sync({ previewId: retry.id }); await f.run(a);
+  assert.equal(b.read(TASK_FILE), a.read(TASK_FILE));
+  const result = JSON.parse(b.read(TASK_FILE));
+  assert.deepEqual(result.Extra, { keep: true });
+  assert.deepEqual(result.items.map(t => t.id).sort(), ["local", "remote", "x"]);
+  assert.equal(result.items.find(t => t.id === "x").DueDate, "2026-12-03");
+  assert.equal(result.items.find(t => t.id === "remote").title, "远端后来修改");
+});
+
+test("automatic task merges validate references against the original devices", async t => {
+  const f = setup(t), a = f.client("a"), b = f.client("b");
+  const project = { Id: "p", Milestones: [{ Id: "m" }] };
+  a.put(PROJECT_FILE, JSON.stringify([project]));
+  a.put(TASK_FILE, JSON.stringify([{ Id: "base" }])); await f.run(a); await f.run(b);
+  a.put(TASK_FILE, JSON.stringify([{ Id: "base", Title: "edited" }]));
+  a.put(PROJECT_FILE, JSON.stringify([{ ...project, Milestones: [] }])); await f.run(a);
+  const local = JSON.stringify([{ Id: "base" }, { Id: "child", ProjectId: "p", MilestoneId: "m" }]);
+  b.put(TASK_FILE, local);
+  await assert.rejects(b.service.preview(), /悬空引用.*里程碑/);
+  assert.equal(b.read(TASK_FILE), local);
+});
+
+test("recovery preserves edits made on both devices after a merge was installed but not acknowledged", async t => {
+  const f = setup(t), a = f.client("a"); let b = f.client("b");
+  const save = (client, x, y) => client.put(TASK_FILE, JSON.stringify([{ Id: "x", Title: x }, { Id: "y", Title: y }]));
+  save(a, "x0", "y0"); await f.run(a); await f.run(b);
+  save(a, "x1", "y0"); save(b, "x0", "y1"); await f.run(a);
+  const p = await b.service.preview(), rename = fs.renameSync;
+  const stateFile = path.join(fs.realpathSync(f.folder), "b", "sync", "state.json");
+  fs.renameSync = (from, to) => {
+    if (to === stateFile) throw new Error("state write failed");
+    return rename(from, to);
+  };
+  try { await assert.rejects(b.service.sync({ previewId: p.id }), /state write failed/); }
+  finally { fs.renameSync = rename; }
+  assert.deepEqual(JSON.parse(b.read(TASK_FILE)).map(task => task.Title), ["x1", "y1"]);
+  await f.run(a);
+  save(a, "x2", "y1"); await f.run(a);
+  save(b, "x1", "y2"); b = f.client("b");
+  await f.run(b); await f.run(a);
+  assert.deepEqual(JSON.parse(a.read(TASK_FILE)).map(task => task.Title), ["x2", "y2"]);
+  assert.equal(a.read(TASK_FILE), b.read(TASK_FILE));
 });
 
 test("legacy note-only baselines treat task JSON as new files and never overwrite divergent local data", async (t) => {
@@ -171,6 +281,8 @@ test("legacy note-only baselines treat task JSON as new files and never overwrit
   a.put("note.md", "existing baseline"); await f.run(a); await f.run(b);
   const stateFile = path.join(f.folder, "b", "sync", "state.json");
   const oldState = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  delete oldState.taskBaselineKnown; // old releases did not record a known empty task baseline
+  fs.writeFileSync(stateFile, JSON.stringify(oldState));
   assert.deepEqual(Object.keys(oldState.base), ["note.md"]);
   for (const file of TASK_FILES) {
     a.put(file, JSON.stringify({ SchemaVersion: 2, Items: [{ Id: "remote-record" }] }));

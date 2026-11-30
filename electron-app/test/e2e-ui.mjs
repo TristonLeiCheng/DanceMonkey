@@ -187,7 +187,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('.ws-parent-select').value`), "工作资料");
   await evaluate(`document.querySelector('.ws-dialog-input').value = '会议记录'; document.querySelector('[data-dialog="confirm"]').click()`);
   await waitFor(() => evaluate(`Boolean(document.querySelector('.tree-row[data-path="工作资料/会议记录"]'))`), { process: electron });
-  await evaluate(`document.querySelector('[data-action="new-file"]').click(); document.querySelector('.ws-dialog-input').value = '本周计划'; document.querySelector('[data-dialog="confirm"]').click()`);
+  await evaluate(`document.querySelector('[data-action="new-file"]').click(); document.querySelector('.ws-dialog-input').value = '本周计划'; document.querySelector('[data-dialog="confirm-md"]').click()`);
   await findDocument('本周计划.md');
   await evaluate(`document.querySelector('[data-action="select-root"]').click(); document.querySelector('[data-action="new-folder"]').click()`);
   assert.equal(await evaluate(`document.querySelector('.ws-parent-select').value`), "");
@@ -434,7 +434,7 @@ try {
   await waitFor(() => evaluate(`Boolean(document.querySelector('.tree-row[data-path="30_Knowledge"]'))`), { process: electron });
   await evaluate(`document.querySelector('[data-action="pkb-note"]').click()`);
   await waitFor(() => evaluate(`Boolean(document.querySelector('.ws-pkb-type'))`), { process: electron });
-  await evaluate(`(()=>{document.querySelector('.ws-dialog-input').value='PKB 验收';document.querySelector('[data-pkb="create"]').click();})()`);
+  await evaluate(`(()=>{document.querySelector('.ws-dialog-input').value='PKB 验收';document.querySelector('[data-pkb="create-md"]').click();})()`);
   const pkbDoc = await focusDocument('PKB 验收.md');
   const created = await evaluate(`window.lumen.note.read()`);
   const createdText = created.content;

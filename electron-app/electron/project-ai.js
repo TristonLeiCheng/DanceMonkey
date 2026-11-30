@@ -143,7 +143,7 @@ function buildProjectContext(state, projectId, options = {}) {
     summary.notes = allowed.length;
     if (allowed.length) {
       lines.push("", "## 关联笔记（仅标题，未包含正文）");
-      lines.push(...allowed.slice(0, 30).map((note) => `- ${clip(String(note).split("/").pop().replace(/\.md$/i, ""), 120)}`));
+      lines.push(...allowed.slice(0, 30).map((note) => `- ${clip(String(note).split("/").pop().replace(/\.(md|html)$/i, ""), 120)}`));
     }
   }
 
@@ -305,7 +305,7 @@ function sanitizeMessages(messages) {
       if (message.role === "assistant" && Array.isArray(message.citations) && message.citations.length) {
         clean.citations = message.citations.slice(0, 10).map((citation) => ({ id: String(citation?.id || "").slice(0, 8), title: String(citation?.title || "").slice(0, 200), excerpt: String(citation?.excerpt || "").slice(0, 300) }));
       }
-      if (message.role === "assistant" && typeof message.savedNote === "string" && /\.md$/i.test(message.savedNote) && message.savedNote.length < 500) clean.savedNote = message.savedNote;
+      if (message.role === "assistant" && typeof message.savedNote === "string" && /\.(md|html)$/i.test(message.savedNote) && message.savedNote.length < 500) clean.savedNote = message.savedNote;
       return clean;
     })
     .slice(-MAX_HISTORY_MESSAGES);

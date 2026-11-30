@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const { saveNoteImages } = require('./note-assets');
+const { readNoteImage, standaloneHtml, renderPdf } = require('./note-export');
 const path = require('node:path');
 const { createWorkspace } = require('./workspace');
 const { createZenTaskStore } = require('./zentask');
@@ -7,7 +8,8 @@ const { createZenTaskStore } = require('./zentask');
 // Each document owns its workspace and disk snapshot. Switching the main vault
 // must never redirect an already open document's reads or writes.
 function createNoteWindows({ BrowserWindow, ipcMain, dialog, getWorkspace, rendererUrl, icon, noteHistory,
-  assertWritable, isBusy, canClose, changed, trusted = () => true, timeoutMs = 15000, extractTasks = null, cancelAi = () => false }) {
+  assertWritable, isBusy, canClose, changed, trusted = () => true, timeoutMs = 15000, extractTasks = null, cancelAi = () => false,
+  exportDirectory = null, defaultExportDirectory = () => require('node:os').homedir() }) {
   const records = new Map();
   const windows = () => [...records.values()].map(record => record.win);
   function recordFor(event) {
@@ -88,13 +90,27 @@ function createNoteWindows({ BrowserWindow, ipcMain, dialog, getWorkspace, rende
     if (!record && expectedRoot !== workspace.root) throw new Error('笔记库已变化');
     const doc = record?.path || notePath;
     workspace.read(doc);
-    const base = fs.realpathSync(workspace.root);
-    const image = fs.realpathSync(path.resolve(base, path.dirname(doc), decodeURIComponent(src)));
-    if (!image.startsWith(base + path.sep)) throw new Error('图片不在笔记库内');
-    const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp' };
-    const mime = types[path.extname(image).toLowerCase()];
-    if (!mime || fs.statSync(image).size > 20 * 1024 * 1024) throw new Error('不支持的图片或超过 20 MB');
-    return `data:${mime};base64,${fs.readFileSync(image).toString('base64')}`;
+    return readNoteImage(workspace, doc, src);
+  });
+  ipcMain.handle('note:export', async (event, format, notePath, expectedRoot) => {
+    if (!trusted(event) || !['html', 'pdf'].includes(format)) throw new Error('无效的导出请求');
+    const record = [...records.values()].find(item => item.win.webContents === event.sender);
+    const workspace = record?.workspace || getWorkspace();
+    if (!record && expectedRoot !== workspace.root) throw new Error('笔记库已变化，请重试。');
+    const doc = record?.path || notePath;
+    const page = standaloneHtml(workspace, doc);
+    const extension = format === 'pdf' ? '.pdf' : '.html', name = `${path.basename(doc).replace(/\.html$/i, '')}${format === 'html' ? '（导出）' : ''}${extension}`;
+    let target;
+    if (exportDirectory) { fs.mkdirSync(exportDirectory, { recursive: true }); target = path.join(exportDirectory, name); }
+    else {
+      const result = await dialog.showSaveDialog(record?.win || BrowserWindow.fromWebContents(event.sender), {
+        title: format === 'pdf' ? '导出为 PDF' : '导出为独立 HTML（图片内嵌）', defaultPath: path.join(defaultExportDirectory(), name),
+        filters: [format === 'pdf' ? { name: 'PDF', extensions: ['pdf'] } : { name: 'HTML', extensions: ['html'] }] });
+      if (result.canceled || !result.filePath) return null;
+      target = result.filePath.toLowerCase().endsWith(extension) ? result.filePath : `${result.filePath}${extension}`;
+    }
+    fs.writeFileSync(target, format === 'pdf' ? await renderPdf(BrowserWindow, page) : page);
+    return { path: target };
   });
   ipcMain.handle('note:focus-existing', (event, relativePath) => {
     if (!trusted(event)) throw new Error('无效请求');
@@ -170,11 +186,12 @@ function createNoteWindows({ BrowserWindow, ipcMain, dialog, getWorkspace, rende
   ipcMain.handle('note:save-copy', async (event, content) => {
     const record = recordFor(event);
     if (typeof content !== 'string') throw new Error('无效的文档内容');
-    const result = await dialog.showSaveDialog(record.win, { title: '另存一份 Markdown',
-      defaultPath: path.join(record.workspace.root, record.path.replace(/\.md$/i, ' 副本.md')),
-      filters: [{ name: 'Markdown', extensions: ['md'] }] });
+    const html = /\.html$/i.test(record.path), extension = html ? '.html' : '.md';
+    const result = await dialog.showSaveDialog(record.win, { title: html ? '另存一份 HTML 笔记' : '另存一份 Markdown',
+      defaultPath: path.join(record.workspace.root, record.path.replace(/\.(md|html)$/i, ` 副本${extension}`)),
+      filters: [html ? { name: 'HTML 笔记', extensions: ['html'] } : { name: 'Markdown', extensions: ['md'] }] });
     if (result.canceled) return null;
-    const target = result.filePath.toLowerCase().endsWith('.md') ? result.filePath : `${result.filePath}.md`;
+    const target = result.filePath.toLowerCase().endsWith(extension) ? result.filePath : `${result.filePath}${extension}`;
     // Exclusive create also protects another open document and raced filesystem edits.
     fs.writeFileSync(target, content, { encoding: 'utf8', flag: 'wx' });
     return { path: target };

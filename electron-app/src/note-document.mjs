@@ -6,6 +6,19 @@ import { createMarkdownEditor } from './markdown-editor.mjs';
 import * as noteDetails from './note-details.mjs';
 window.DMNoteDetails = noteDetails;
 window.DMMarkdownEditor = createMarkdownEditor;
+// The HTML block editor is a separate bundle, loaded the first time an HTML note opens.
+let htmlEditorLoading;
+window.DMLoadHtmlEditor = () => {
+  if (window.DMHtmlEditor) return Promise.resolve(window.DMHtmlEditor);
+  htmlEditorLoading ||= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'src/html-editor.bundle.js';
+    script.onload = () => window.DMHtmlEditor ? resolve(window.DMHtmlEditor) : reject(new Error('HTML 编辑器加载失败'));
+    script.onerror = () => { htmlEditorLoading = null; script.remove(); reject(new Error('HTML 编辑器加载失败，请重启应用后重试')); };
+    document.head.append(script);
+  });
+  return htmlEditorLoading;
+};
 if (location.hash === '#document') void start();
 async function start() {
   const api = window.lumen, root = document.getElementById('root');
@@ -71,6 +84,7 @@ async function start() {
   }
   try {
     note = await api.note.read(); saved = note.content;
+    if (/\.html$/i.test(note.path)) { await window.DMLoadHtmlEditor(); await window.DMHtmlEditor.startDocument({ api, root, note }); return; }
     root.className = 'workspace-root note-document';
     // Mirror the main workspace appearance system (theme, effect, accent, font size,
     // opacity). Document windows must stay opaque, so pin opacity to 1 after applying it.

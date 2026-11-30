@@ -81,7 +81,7 @@
     if (!Array.isArray(paths)) throw new Error("关联笔记必须是列表");
     return [...new Set(paths.map((entry) => {
       const path = String(entry).replaceAll("\\", "/");
-      if (!path.toLowerCase().endsWith(".md") || path.startsWith("/") || path.includes(":") || /[\x00-\x1f]/.test(path) || path.split("/").some((part) => !part || part === "." || part === "..")) {
+      if (!/\.(md|html)$/i.test(path) || path.startsWith("/") || path.includes(":") || /[\x00-\x1f]/.test(path) || path.split("/").some((part) => !part || part === "." || part === "..")) {
         throw new Error("请选择知识库中的 Markdown 笔记");
       }
       return path;

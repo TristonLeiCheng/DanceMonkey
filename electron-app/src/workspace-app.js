@@ -10,7 +10,7 @@
     ["notes", "笔记"],
     ["tasks", "Zen Task"],
     ["projects", "项目"],
-    ["links", "快速访问"],
+    ["links", "书签"],
     ["sync", "文件同步"],
     ["reminders", "定时提醒"],
     ["settings", "设置"],
@@ -163,22 +163,21 @@
       }
     }
 
-    function saveLinks(list) {
-      localStorage.setItem(linkKey, JSON.stringify(list));
-      return list;
+    // Browser preview only: the desktop app builds HTML notes in the main process.
+    function previewHtmlNote(title, body) {
+      return `<!doctype html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n<meta name="dm-note" content="html/1">\n<title>${esc(title)}</title>\n</head>\n<body>\n<article class="dm-note">\n${body}\n</article>\n</body>\n</html>\n`;
     }
 
     function cleanName(name, type) {
       let value = String(name || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "-");
       if (!value) value = type === "folder" ? "新建文件夹" : "未命名笔记";
-      if (type === "file" && !value.toLowerCase().endsWith(".md")) value += ".md";
       return value;
     }
 
-    function unique(parent, name, type) {
+    function unique(parent, name, type, format = "md") {
       const safe = cleanName(name, type);
-      const dot = safe.toLowerCase().endsWith(".md") ? safe.slice(0, -3) : safe;
-      const ext = type === "file" ? ".md" : "";
+      const dot = type === "file" ? window.DMNoteFormats.stripExtension(safe) || "未命名笔记" : safe;
+      const ext = type === "file" ? window.DMNoteFormats.FORMATS[window.DMNoteFormats.normalizeFormat(format)].extension : "";
       let candidate = [parent, `${dot}${ext}`].filter(Boolean).join("/");
       let index = 2;
       while (entries.some((item) => item.path === candidate)) {
@@ -295,24 +294,29 @@
           save();
           return { path, updatedAt: file.updatedAt };
         },
-        createFile: async (parent, name) => {
-          const path = unique(parent, name, "file");
+        createFile: async (parent, name, format = "md") => {
+          const path = unique(parent, name, "file", format);
+          const title = window.DMNoteFormats.stripExtension(path.split("/").pop());
           entries.push({
             type: "file",
             path,
-            content: `# ${path.split("/").pop().slice(0, -3)}\n\n`,
+            content: window.DMNoteFormats.isHtmlNote(path) ? previewHtmlNote(title, `<h1>${esc(title)}</h1><p></p>`) : `# ${title}\n\n`,
             updatedAt: Date.now(),
             createdAt: Date.now(),
           });
           save();
           return path;
         },
-        createNote: async ({ type, title }) => {
+        createNote: async ({ type, title, format = "md" }) => {
           const kind = window.DMNotesHome.kind(type);
           const resolvedTitle = String(title || "").trim() || (type === "daily" ? window.DMNotesHome.localDay() : `未命名${kind.label}`);
           if (!entries.some(entry => entry.path === kind.folder)) entries.push({ type: "folder", path: kind.folder });
-          const path = unique(kind.folder, resolvedTitle, "file");
-          entries.push({ type: "file", path, title: resolvedTitle, content: window.DMNotesHome.compose(type, resolvedTitle, crypto.randomUUID()), createdAt: Date.now(), updatedAt: Date.now() });
+          const path = unique(kind.folder, resolvedTitle, "file", format);
+          const markdown = window.DMNotesHome.compose(type, resolvedTitle, crypto.randomUUID());
+          const content = format === "html"
+            ? previewHtmlNote(resolvedTitle, window.DOMPurify.sanitize(window.marked.parse(markdown.replace(/^---\n[\s\S]*?\n---\n/, ""), { gfm: true })))
+            : markdown;
+          entries.push({ type: "file", path, title: resolvedTitle, content, createdAt: Date.now(), updatedAt: Date.now() });
           save();
           return { path };
         },
@@ -335,7 +339,7 @@
           name = typeof name === 'object' ? name.name : name;
           if (item.type === 'folder' && (parent === oldPath || parent.startsWith(oldPath + '/'))) throw new Error('不能把文件夹移入自身或子文件夹');
           if (parent === (oldPath.includes('/') ? oldPath.slice(0, oldPath.lastIndexOf('/')) : '') && name === item.name) return oldPath;
-          const newPath = unique(parent, name, item.type);
+          const newPath = unique(parent, name, item.type, window.DMNoteFormats.formatOf(oldPath) || "md");
           entries.forEach((entry) => {
             if (entry.path === oldPath || entry.path.startsWith(`${oldPath}/`)) {
               entry.path = `${newPath}${entry.path.slice(oldPath.length)}`;
@@ -355,35 +359,7 @@
         },
       },
       zenTask: window.DMZenModel.previewApi(loadZen, saveZen),
-      quickAccess: {
-        list: async () => loadLinks(),
-        add: async (input) => {
-          const links = loadLinks();
-          links.push({
-            id: `custom-${links.length}`,
-            ...input,
-            clickCount: 0,
-            lastClicked: null,
-            pinned: false,
-            detected: false,
-          });
-          return saveLinks(links.map((item, index) => ({ ...item, id: item.detected ? item.id : `custom-${index}` })));
-        },
-        update: async (id, input) => {
-          const links = loadLinks().map((item) => (item.id === id ? { ...item, ...input } : item));
-          return saveLinks(links);
-        },
-        remove: async (id) => saveLinks(loadLinks().filter((item) => item.id !== id)),
-        togglePin: async (id) =>
-          saveLinks(loadLinks().map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item))),
-        open: async (id) => {
-          const links = loadLinks();
-          const item = links.find((entry) => entry.id === id);
-          if (item && /^https?:/i.test(item.path)) window.open(item.path, "_blank");
-          return links;
-        },
-        refresh: async () => loadLinks(),
-      },
+      ...window.DMBookmarks.browserApi(localStorage, loadLinks),
       folderSync: {
         list: async () => {
           try {
@@ -558,6 +534,16 @@
     return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.folder}</svg>`;
   }
 
+  // HTML block notes and Markdown notes are told apart by icon, not extension.
+  function noteTypeLabel(path) { return window.DMNoteFormats.isHtmlNote(path) ? "HTML 块编辑笔记" : "Markdown 笔记"; }
+  function noteTypeIcon(path) {
+    const html = window.DMNoteFormats.isHtmlNote(path);
+    const body = html
+      ? '<path d="M14 3H5v18h14V8l-5-5Z"/><path d="M14 3v5h5"/><rect x="8" y="11" width="3.4" height="3.4" rx=".6"/><rect x="12.6" y="11" width="3.4" height="3.4" rx=".6"/><path d="M8 17.6h8"/>'
+      : '<path d="M14 3H5v18h14V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M8 17v-5l2 2.4 2-2.4v5M15.5 12v5M14 15.5l1.5 1.5 1.5-1.5"/>';
+    return `<svg class="note-type-icon ${html ? "is-html" : "is-md"}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${noteTypeLabel(path)}">${body}</svg>`;
+  }
+
   function renderTreeNodes(nodes, depth = 0) {
     return nodes
       .map((node) => {
@@ -568,8 +554,8 @@
           ${node.type === "folder"
             ? `<button class="tree-expander ${open ? "expanded" : "collapsed"}" data-action="tree-toggle" aria-label="${open ? "折叠" : "展开"}文件夹 ${attr(node.name)}" aria-expanded="${open}" title="${open ? "折叠文件夹" : "展开文件夹"}">${treeIcon("chevron")}</button>`
             : '<span class="tree-expander-placeholder" aria-hidden="true"></span>'}
-          <button class="tree-icon" data-action="appearance" title="设置颜色和表情" aria-label="设置 ${attr(node.name)} 的颜色和表情">${appearance.emoji ? esc(appearance.emoji) : treeIcon(node.type)}</button>
-          <button class="tree-name" data-action="tree-open" title="${attr(node.path)}">${esc(node.name)}</button>
+          <button class="tree-icon" data-action="appearance" title="${node.type === "file" ? `${noteTypeLabel(node.path)} · ` : ""}设置颜色和表情" aria-label="设置 ${attr(node.name)} 的颜色和表情" ${node.type === "file" ? `data-format="${window.DMNoteFormats.formatOf(node.path) || "md"}"` : ""} ${appearance.emoji ? "data-emoji" : ""}>${appearance.emoji ? esc(appearance.emoji) : node.type === "file" ? noteTypeIcon(node.path) : treeIcon(node.type)}</button>
+          <button class="tree-name" data-action="tree-open" title="${attr(node.path)}">${esc(node.type === "file" ? window.DMNoteFormats.stripExtension(node.name) : node.name)}<span class="visually-hidden">（${node.type === "file" ? noteTypeLabel(node.path) : "文件夹"}）</span></button>
           <span class="tree-actions">
             <button class="tree-action" data-action="appearance" title="颜色和表情" aria-label="设置 ${attr(node.name)} 的颜色和表情">${treeIcon("palette")}</button>
             <button class="tree-action" data-action="rename" title="重命名" aria-label="重命名 ${attr(node.name)}">${treeIcon("edit")}</button>
@@ -583,14 +569,17 @@
       .join("");
   }
 
-  let markdownEditor, noteImageTransfer, noteDetails;
+  let markdownEditor, noteImageTransfer, noteDetails, htmlEditor, htmlBinding = 0;
+  const isHtmlActive = () => Boolean(activePath && window.DMNoteFormats.isHtmlNote(activePath));
   function renderShell() {
     if (noteImageTransfer?.busy) { void noteImageTransfer.flush().then(renderShell); return; }
+    if (htmlEditor?.busy) { void htmlEditor.flush().then(renderShell); return; }
     const previousTree = root.querySelector('.ws-tree');
     if (previousTree) treeScrollByVault.set(previousTree.dataset.vaultRoot, { top: previousTree.scrollTop, left: previousTree.scrollLeft });
     noteImageTransfer?.destroy(); noteImageTransfer = null;
     noteDetails?.destroy(); noteDetails = null;
     markdownEditor?.text(); markdownEditor?.destroy(); markdownEditor = null;
+    htmlBinding++; htmlEditor?.destroy(); htmlEditor = null;
     root.className = `workspace-root ${maximized ? "maximized" : ""}`;
     appearance.apply();
     root.style.setProperty("--editor-width", `${editorWidth}%`);
@@ -607,7 +596,7 @@
           : section === "projects"
             ? "项目管理"
             : section === "links"
-              ? "快速访问"
+              ? "书签"
               : section === "sync"
                 ? "文件同步"
                 : section === "settings"
@@ -682,10 +671,22 @@
         <div class="ws-resizer" role="separator" aria-label="调整文件树宽度" aria-orientation="vertical" aria-valuemin="160" aria-valuemax="420" aria-valuenow="${sidebarWidth}" tabindex="0"></div>
         <section class="ws-main">
           ${
-            activePath
+            activePath && isHtmlActive()
               ? `<div class="ws-docbar" style="${appearanceStyle(activePath)}">
                   <button class="ws-note-appearance-button" data-action="note-appearance" title="设置颜色和表情" aria-label="设置当前笔记的颜色和表情" style="${appearanceStyle(activePath)}">${esc(window.DMNoteAppearance.get(flatten(tree).find(node => node.path === activePath)).emoji) || treeIcon('file')}</button>
-                  <div class="ws-doc-name" style="${appearanceStyle(activePath)}">${esc(activePath.split("/").pop())}</div>
+                  <div class="ws-doc-name" style="${appearanceStyle(activePath)}" title="${attr(activePath)}">${esc(window.DMNoteFormats.stripExtension(activePath.split("/").pop()))}</div>
+                  <span class="ws-save-state">${content === savedContent ? "已保存" : "待保存"}</span>
+                  <span class="hx-format-badge" title="HTML 笔记使用块编辑器">HTML 块编辑</span>
+                  ${api.note?.export ? `<details class="hx-export-menu"><summary class="ws-mode" title="导出后可直接发给他人">导出</summary><div role="menu"><button type="button" role="menuitem" data-action="html-export" data-format="html">独立 HTML<small>图片内嵌，可直接发送</small></button><button type="button" role="menuitem" data-action="html-export" data-format="pdf">PDF<small>A4，适合打印和分享</small></button></div></details>` : ""}
+                  <button class="ws-mode" data-action="note-to-tasks" title="选中内容生成候选任务；未选中时读取整篇笔记">生成项目任务</button>
+                  <button class="ws-mode" data-action="popout-note">弹出窗口 ↗</button>
+                </div>
+                <div class="hx-external" role="status" hidden><span>这个 HTML 文件不是 DM 创建的笔记，当前为只读预览，已隐藏脚本和样式。转换后会按 DM 笔记格式保存，原有脚本、样式和布局不会保留。</span><button type="button" data-action="html-convert">转换为可编辑笔记</button></div>
+                <div class="note-workarea"><div class="ws-editor-area view-html" style="${appearanceStyle(activePath)}"><div class="ws-html-editor"><div class="module-empty">正在加载 HTML 编辑器…</div></div></div>${window.DMNoteDetails.markup()}</div>`
+              : activePath
+              ? `<div class="ws-docbar" style="${appearanceStyle(activePath)}">
+                  <button class="ws-note-appearance-button" data-action="note-appearance" title="设置颜色和表情" aria-label="设置当前笔记的颜色和表情" style="${appearanceStyle(activePath)}">${esc(window.DMNoteAppearance.get(flatten(tree).find(node => node.path === activePath)).emoji) || treeIcon('file')}</button>
+                  <div class="ws-doc-name" style="${appearanceStyle(activePath)}" title="${attr(activePath)}">${esc(window.DMNoteFormats.stripExtension(activePath.split("/").pop()))}</div>
                   <span class="ws-save-state">${content === savedContent ? "已保存" : "待保存"}</span>
                   <button class="ws-mode" data-action="note-to-tasks" title="选中文字生成候选任务；未选中时读取整篇笔记">生成项目任务</button>
                   <button class="ws-mode" data-action="popout-note">弹出窗口 ↗</button>
@@ -714,7 +715,7 @@
         ${isNotes && activePath ? `<span class="note-file-path" title="${attr(vaultRoot + '/' + activePath)}" aria-label="文档路径">${esc(vaultRoot + '/' + activePath)}</span>` : ""}
         <span>${
           isNotes
-            ? "Markdown"
+            ? (isHtmlActive() ? "HTML 笔记" : "Markdown")
             : section === "ai"
               ? "AI Chat"
               : section === "personas"
@@ -729,7 +730,7 @@
                     ? "Folder Sync"
                     : section === "settings"
                     ? "Settings"
-                    : "Quick Access"
+                    : "Bookmarks"
         }</span>
         <span class="ws-count">${
           isNotes
@@ -744,7 +745,7 @@
                 ? "本地 / UNC 文件夹同步"
                 : section === "settings"
                 ? "快捷键、桌面宠物与应用配置"
-                : "与旧版 NoteVault / config 同步"
+                : section === "links" ? "独立书签库 · 可跨设备同步" : "与旧版 NoteVault / config 同步"
         }</span>
         <span>${isElectron ? "本地文件" : "浏览器预览存储"}</span>
         <span class="right">${
@@ -793,6 +794,15 @@
   }
 
   async function openNoteTaskDialog() {
+    if (htmlEditor && activePath) {
+      const selectedText = htmlEditor.selectedText(), whole = htmlEditor.text(), sourcePath = activePath;
+      await saveActive();
+      const tasksApi = api.projectAi?.extractNoteTasks
+        ? { ...api.zenTask, aiExtract: (payload) => api.projectAi.extractNoteTasks(payload), aiCancel: (requestId) => api.projectAi.cancel(requestId) }
+        : api.zenTask;
+      return window.DMNoteTasks.open({ root, text: selectedText || whole, sourcePath, selected: Boolean(selectedText), api: tasksApi, esc, attr,
+        onProjects: async id => { await setSection("projects"); await modulesInstance?.openProject?.(id); } });
+    }
     const editor = root.querySelector(".ws-editor");
     if ((!editor && !markdownEditor) || !activePath) return;
     const sel = markdownEditor?.view.state.selection.main;
@@ -805,6 +815,61 @@
       : api.zenTask;
     return window.DMNoteTasks.open({ root, text, sourcePath, selected, api: tasksApi, esc, attr,
       onProjects: async id => { await setSection("projects"); await modulesInstance?.openProject?.(id); } });
+  }
+
+  // HTML notes: the block editor bundle loads lazily, so binding is asynchronous.
+  // `htmlBinding` invalidates a pending load when the shell re-renders.
+  async function bindHtmlNote(host) {
+    const binding = htmlBinding, path = activePath, origin = vaultRoot;
+    try { await window.DMLoadHtmlEditor(); }
+    catch (error) { if (host.isConnected) host.innerHTML = `<div class="module-empty" role="alert">${esc(error.message)}</div>`; return; }
+    if (binding !== htmlBinding || !host.isConnected || activePath !== path || vaultRoot !== origin) return;
+    host.innerHTML = "";
+    const status = text => { const element = root.querySelector('.ws-save-state'); if (element) element.textContent = text; };
+    const writable = () => !syncPaused && !vaultSwitching && !root.dataset.quitting && activePath === path && vaultRoot === origin;
+    const scheduleSave = () => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => { void saveActive().catch(error => status(error?.message || "保存失败，请重试")); }, 650);
+    };
+    let clean = "";
+    const loaded = savedContent;
+    const editor = window.DMHtmlEditor.create(host, { content, path,
+      onChange: () => {
+        if (!htmlEditor || htmlEditor !== editor) return;
+        const next = editor.fileText();
+        // Opening a page never counts as an edit: until the first save, compare with the
+        // editor's own serialization of the file it loaded.
+        content = next === clean && savedContent === loaded ? savedContent : next;
+        noteDetails?.onTextChanged();
+        root.querySelector('.ws-count').textContent = `${editor.text().length} 字符`;
+        status(content === savedContent ? "已保存" : "待保存");
+        if (content !== savedContent) scheduleSave();
+      },
+      onSave: () => { void saveActive().catch(error => alert(error.message)); },
+      resolveImage: src => api.note?.image(src, path, origin),
+      importImages: api.note?.importImages ? images => api.note.importImages(images, path, origin) : null,
+      onBusy: busy => { root.inert = busy || syncPaused || vaultSwitching || Boolean(root.dataset.quitting); if (busy) status('正在导入图片…'); },
+      onError: message => status(message),
+      ai: api.noteAi?.transform ? { run: request => api.noteAi.transform({ ...request, root: origin, path, content: editor.text() }),
+        cancel: id => api.noteAi.cancel(id), onChunk: listener => api.noteAi.onChunk(listener) } : null,
+    });
+    // A re-render can rebind while an edit is unsaved; only a clean load sets the baseline.
+    // External pages get no baseline: converting them must always save.
+    htmlEditor = editor; clean = content === savedContent && editor.managed ? editor.fileText() : null;
+    root.querySelector('.hx-external')?.toggleAttribute('hidden', editor.managed);
+    root.querySelector('.ws-count').textContent = `${editor.text().length} 字符`;
+    const detailsHost = root.querySelector('.note-workarea');
+    noteDetails = window.DMNoteDetails.create({ host: detailsHost, path, root: origin, getText: () => editor.text(),
+      replaceText: text => editor.replace(text),
+      inspect: text => api.workspace.inspect(path, text, origin), save: saveActive, openNote: openFile,
+      ai: { api, getText: () => editor.text(), getSavedText: () => savedContent, getSelection: () => editor.selection(),
+        canEdit: () => editor.managed && writable(), applyEdit: change => editor.applyEdit(change) },
+      onDraft: () => {
+        status(noteDetails?.hasDraft() ? '元数据待保存' : content === savedContent ? '已保存' : '待保存');
+        clearTimeout(saveTimer);
+        if (writable() && noteDetails?.hasDraft()) scheduleSave();
+      },
+    });
   }
 
   function bindShell() {
@@ -859,6 +924,18 @@
       if (action === "new-root-file") { openDialog("file", "", "", ""); return; }
       if (action === "new-root-folder") { openDialog("folder", "", "", ""); return; }
       if (action === "note-appearance") { openAppearance(activePath); return; }
+      if (action === "html-export") {
+        control.closest("details")?.removeAttribute("open");
+        const status = root.querySelector(".ws-save-state");
+        try {
+          await saveActive();
+          if (status) status.textContent = control.dataset.format === "pdf" ? "正在生成 PDF…" : "正在导出…";
+          const result = await api.note.export(control.dataset.format, activePath, vaultRoot);
+          if (status?.isConnected) status.textContent = result ? `已导出：${result.path}` : "已取消导出";
+        } catch (error) { if (status?.isConnected) status.textContent = "导出失败"; alert(error?.message || "导出失败，请重试"); }
+        return;
+      }
+      if (action === "html-convert") { htmlEditor?.convert(); root.querySelector(".hx-external")?.setAttribute("hidden", ""); return; }
       if (action === 'appearance-settings') { await openSettingsTab('appearance'); return; }
       if (action === 'quick-note-sync') {
         try {
@@ -978,8 +1055,10 @@
       };
     }
 
+    const htmlHost = root.querySelector('.ws-html-editor');
+    if (htmlHost && activePath) void bindHtmlNote(htmlHost);
     const detailsHost = root.querySelector('.note-workarea');
-    if (detailsHost && activePath) {
+    if (detailsHost && activePath && !htmlHost) {
       const path = activePath, origin = vaultRoot;
       noteDetails = window.DMNoteDetails.create({ host: detailsHost, path, root: origin, getText: () => content,
         replaceText: text => {
@@ -1013,7 +1092,7 @@
       });
     }
 
-    const imageHost = root.querySelector('.ws-editor-area');
+    const imageHost = root.querySelector('.ws-editor-area:not(.view-html)');
     if (imageHost && api.note?.importImages) {
       const targetPath = activePath, targetRoot = vaultRoot;
       noteImageTransfer = window.DMNoteImages.attachImageImport(imageHost, {
@@ -1178,6 +1257,7 @@
     clearTimeout(saveTimer);
     const request = saveInFlight.catch(() => {}).then(async () => {
       await noteImageTransfer?.flush();
+      await htmlEditor?.flush();
       noteDetails?.flush();
       if (!activePath || content === savedContent) return;
       const target = activePath;
@@ -1324,6 +1404,19 @@
     } catch (error) { alert(error?.message || "无法预览 PKB 初始化"); }
   }
 
+  // New notes are HTML block notes. Markdown stays one click away as a secondary
+  // "创建为 Markdown" button, so creating never asks for a format first.
+  const markdownButton = attributes => `<button type="button" class="ws-btn ws-btn-quiet" ${attributes} title="创建为纯文本 Markdown 笔记">创建为 Markdown</button>`;
+  // Optional brief: the new note opens with the AI panel and a pre-filled request.
+  // Nothing is sent until the user presses 发送, and writing still goes through preview.
+  function aiBrief() {
+    return api.noteAi?.chat ? `<label class="ws-ai-brief">AI 起草（可选）<textarea name="ai-brief" rows="2" maxlength="2000" placeholder="例如：整理成产品评审纪要，包含议程表格和行动项"></textarea></label>` : "";
+  }
+  function briefOf(container) { return container?.querySelector('[name="ai-brief"]')?.value.trim() || ""; }
+  function prepareAiDraft(brief, root, path) {
+    if (!brief) return;
+    window.DMNoteDetails.prepare(root, path, { tab: "ai", draft: `请根据以下要求为当前笔记起草正文。使用标题分层、要点列表，适合时使用表格，直接输出可写入笔记的正文：\n${brief}` });
+  }
   function openHomeNote(type) {
     if (syncPaused || vaultSwitching) return;
     const kind = window.DMNotesHome.kind(type);
@@ -1333,14 +1426,15 @@
     dialog = { kind: "home-note" };
     const defaultTitle = type === "daily" ? window.DMNotesHome.localDay() : `未命名${kind.label}`;
     root.insertAdjacentHTML("beforeend", `<div class="ws-dialog-backdrop"><form class="ws-dialog" data-home-create role="dialog" aria-modal="true" aria-label="新建${attr(kind.label)}">
-      <strong>新建${esc(kind.label)}</strong><label>笔记标题<input class="ws-dialog-input" name="title" aria-label="笔记标题" maxlength="120" value="${type === "daily" ? defaultTitle : ""}" placeholder="${attr(defaultTitle)}" /></label>
+      <strong>新建${esc(kind.label)}</strong><label>笔记标题<input class="ws-dialog-input" name="title" aria-label="笔记标题" maxlength="120" value="${type === "daily" ? defaultTitle : ""}" placeholder="${attr(defaultTitle)}" /></label>${aiBrief()}
       <p>${esc(kind.hint)}。可直接创建，之后再修改标题。${type === "project" ? "此处创建项目文档，不会新增任务模块项目。" : ""}</p>
       <p class="module-error" data-home-create-error role="alert" hidden></p>
-      <div class="ws-dialog-actions"><button type="button" class="ws-btn" data-home-cancel>取消</button><button type="submit" class="ws-btn primary">创建并打开</button></div>
+      <div class="ws-dialog-actions"><button type="button" class="ws-btn" data-home-cancel>取消</button>${markdownButton('data-home-markdown')}<button type="submit" class="ws-btn primary">创建并打开</button></div>
     </form></div>`);
     const form = root.querySelector("[data-home-create]");
     const submit = form.querySelector('[type="submit"]');
     form.querySelector("[data-home-cancel]").onclick = closeDialog;
+    form.querySelector("[data-home-markdown]").onclick = () => { form.dataset.format = "md"; form.requestSubmit(); };
     form.onsubmit = async event => {
       event.preventDefault();
       if (submit.disabled || syncPaused || vaultSwitching || origin !== vaultRoot) return;
@@ -1348,8 +1442,9 @@
       try {
         await saveActive();
         if (syncPaused || vaultSwitching || origin !== vaultRoot || !form.isConnected) return;
-        const result = await api.workspace.createNote({ root: origin, type, title: form.elements.title.value.trim() || defaultTitle });
+        const result = await api.workspace.createNote({ root: origin, type, title: form.elements.title.value.trim() || defaultTitle, format: form.dataset.format === "md" ? "md" : "html" });
         if (syncPaused || vaultSwitching || origin !== vaultRoot || navigation !== noteNavigation || !form.isConnected) return;
+        prepareAiDraft(briefOf(form), origin, result.path);
         closeDialog();
         expandAncestors(result.path);
         await refreshTree(result.path);
@@ -1379,10 +1474,10 @@
         <label class="ws-create-location">类型<select class="ws-pkb-type"><option value="note">知识笔记</option><option value="daily">日记</option><option value="meeting">会议记录</option><option value="person">人物档案</option><option value="project">项目概览文档</option></select></label>
         <input class="ws-dialog-input" aria-label="笔记标题" placeholder="输入标题" />
         <p>包含稳定 ID、类型、日期和敏感等级。项目模板仅创建文档，不会新增任务模块中的项目。</p>
-        <div class="ws-dialog-actions"><button class="ws-btn" data-pkb="cancel">取消</button><button class="ws-btn primary" data-pkb="create">创建</button></div>
+        <div class="ws-dialog-actions"><button class="ws-btn" data-pkb="cancel">取消</button>${markdownButton('data-pkb="create-md"')}<button class="ws-btn primary" data-pkb="create">创建</button></div>
       </div></div>`);
       root.querySelector('[data-pkb="cancel"]').onclick = closeDialog;
-      root.querySelector('[data-pkb="create"]').onclick = async () => {
+      const createPkbNote = async format => {
         const title = root.querySelector(".ws-dialog-input")?.value.trim();
         const type = root.querySelector(".ws-pkb-type")?.value;
         if (!title || syncPaused || vaultSwitching || origin !== vaultRoot) return;
@@ -1391,7 +1486,7 @@
         try {
           await saveActive();
           if (syncPaused || vaultSwitching || origin !== vaultRoot) return;
-          const result = await api.pkb.createNote({ root: origin, type, title });
+          const result = await api.pkb.createNote({ root: origin, type, title, format });
           if (syncPaused || vaultSwitching || origin !== vaultRoot) return;
           closeDialog();
           expandAncestors(result.path);
@@ -1400,6 +1495,8 @@
         } catch (error) { alert(error?.message || "模板笔记创建失败"); }
         finally { button.disabled = false; }
       };
+      root.querySelector('[data-pkb="create"]').onclick = () => createPkbNote("html");
+      root.querySelector('[data-pkb="create-md"]').onclick = () => createPkbNote("md");
       root.querySelector(".ws-dialog-input").focus();
     } catch (error) { alert(error?.message || "无法读取 PKB 配置"); }
   }
@@ -1573,7 +1670,7 @@
     dialog = { kind, target, targetType, parent };
     const isDelete = kind === "delete";
     const labels = {
-      file: "新建 Markdown 笔记",
+      file: "新建笔记",
       folder: "新建文件夹",
       rename: "重命名或移动",
       delete: "确认删除",
@@ -1586,14 +1683,15 @@
           ${["file", "folder", "rename"].includes(kind) ? `<label class="ws-create-location">${kind === 'rename' ? '目标文件夹' : '创建位置'}<select class="ws-parent-select" aria-label="${kind === 'rename' ? '目标文件夹' : '创建位置'}"><option value="">根目录</option>${flatten(tree, "folder").filter(folder => kind !== 'rename' || targetType !== 'folder' || (folder.path !== target && !folder.path.startsWith(target + '/'))).map((folder) => `<option value="${attr(folder.path)}" ${folder.path === parent ? "selected" : ""}>${esc(folder.path)}</option>`).join("")}</select></label>` : ""}
           ${
             isDelete
-              ? `<div>将删除「${esc(target.split("/").pop())}」${targetType === "folder" ? "及其全部子项" : ""}，此操作不可恢复。</div>`
+              ? `<div>将删除「${esc(targetType === "file" ? window.DMNoteFormats.stripExtension(target.split("/").pop()) : target.split("/").pop())}」${targetType === "folder" ? "及其全部子项" : ""}，此操作不可恢复。</div>`
               : `<input class="ws-dialog-input" value="${
-                  kind === "rename" ? attr(target.split("/").pop()) : ""
-                }" placeholder="${kind === "folder" ? "文件夹名称" : "笔记名称"}" />`
+                  kind === "rename" ? attr(targetType === "file" ? window.DMNoteFormats.stripExtension(target.split("/").pop()) : target.split("/").pop()) : ""
+                }" placeholder="${kind === "folder" ? "文件夹名称" : "笔记名称"}" />${kind === "file" ? aiBrief() : ""}`
           }
           <div class="ws-dialog-actions">
             <button class="ws-btn" data-dialog="cancel">取消</button>
-            <button class="ws-btn primary" data-dialog="confirm">${isDelete ? "删除" : "确定"}</button>
+            ${kind === "file" ? markdownButton('data-dialog="confirm-md"') : ""}
+            <button class="ws-btn primary" data-dialog="confirm">${isDelete ? "删除" : kind === "file" ? "创建" : "确定"}</button>
           </div>
         </div>
       </div>`,
@@ -1607,6 +1705,7 @@
         closeDialog();
       }
       if (button?.dataset.dialog === "confirm") await confirmDialog();
+      if (button?.dataset.dialog === "confirm-md") await confirmDialog("md");
     };
     if (input) {
       input.onkeydown = async (event) => {
@@ -1623,11 +1722,13 @@
     if (returnFocus?.isConnected) returnFocus.focus();
   }
 
-  async function confirmDialog() {
+  async function confirmDialog(noteFormat = "html") {
     if (!dialog || syncPaused || vaultSwitching) return;
     const current = dialog;
     const value = root.querySelector(".ws-dialog-input")?.value.trim();
     const parent = root.querySelector(".ws-parent-select")?.value ?? current.parent;
+    const format = noteFormat === "md" ? "md" : "html";
+    const brief = current.kind === "file" ? briefOf(root.querySelector(".ws-dialog")) : "";
     if (current.kind !== "delete" && !value) return;
     const origin = vaultRoot;
     closeDialog();
@@ -1635,12 +1736,13 @@
       await saveActive();
       if (syncPaused || vaultSwitching || origin !== vaultRoot) return;
       let nextPath = null;
-      if (current.kind === "file") nextPath = await api.workspace.createFile(parent, value);
+      if (current.kind === "file") nextPath = await api.workspace.createFile(parent, value, format);
       if (current.kind === "folder") nextPath = await api.workspace.createFolder(parent, value);
       if (current.kind === "rename") nextPath = await api.workspace.rename(current.target, { name: value, parent });
       if (current.kind === "delete") await api.workspace.remove(current.target);
       if (syncPaused || vaultSwitching || origin !== vaultRoot) return;
 
+      if (current.kind === "file") prepareAiDraft(brief, origin, nextPath);
       if (current.kind === "file" || current.kind === "folder") {
         if (current.kind === "folder") expanded.add(nextPath);
         expandAncestors(nextPath);
@@ -1711,7 +1813,7 @@
     root.querySelector(".ws-palette-list").innerHTML = files
       .map(
         (file) => `<button class="palette-item" data-palette-path="${attr(file.path)}">
-          ${esc(file.name)}<small>${esc(parentPath(file.path) || "根目录")}</small>
+          ${noteTypeIcon(file.path)}${esc(window.DMNoteFormats.stripExtension(file.name))}<small>${esc(parentPath(file.path) || "根目录")}</small>
         </button>`,
       )
       .join("");

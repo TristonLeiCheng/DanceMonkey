@@ -177,7 +177,7 @@
       const linked = list(p, "LinkedNotes");
       return `<section class="pm-panel"><div class="pm-panel-heading"><h2>关联笔记 <span>${linked.length}</span></h2>${!readOnly ? button("link-notes", "＋ 关联笔记") : ""}</div><div class="pm-notes">${linked.map((note) => {
         const missing = filesLoaded && !files.some((file) => file.path === note);
-        return `<div class="pm-note"><div><span class="pm-note-icon">▤</span>${button("open-note", esc(note.split("/").pop().replace(/\.md$/i, "")), note)}<small>${esc(note)}${missing ? " · 文件不存在，请重新关联" : ""}</small></div>${!readOnly ? button("unlink-note", "解除关联", note) : ""}</div>`;
+        return `<div class="pm-note"><div><span class="pm-note-icon">▤</span>${button("open-note", esc(note.split("/").pop().replace(/\.(md|html)$/i, "")), note)}<small>${esc(note)}${missing ? " · 文件不存在，请重新关联" : ""}</small></div>${!readOnly ? button("unlink-note", "解除关联", note) : ""}</div>`;
       }).join("") || '<div class="pm-empty compact">把方案、会议记录或复盘关联到这里，随时返回原文。</div>'}</div></section>`;
     }
     function renderUpdates(p, readOnly) {

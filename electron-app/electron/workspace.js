@@ -7,6 +7,8 @@ const noteAppearance = require("../src/note-appearance");
 const quickNoteTypes = require('../src/quick-note-types');
 const { inspectWorkspace } = require('./note-inspector');
 const { cleanSources, withLinks } = require('../src/note-references');
+const noteFormats = require('../src/note-formats');
+const htmlNotes = require('../src/html-note-model');
 
 function noteMetadata(target, stat) {
   const fallback = { createdAt: stat.birthtimeMs > 0 ? stat.birthtimeMs : null, createdAtSource: "filesystem" };
@@ -16,7 +18,9 @@ function noteMetadata(target, stat) {
   try { fd = fs.openSync(target, "r"); head = buffer.subarray(0, fs.readSync(fd, buffer, 0, buffer.length, 0)).toString("utf8"); }
   catch { return fallback; }
   finally { if (fd !== undefined) fs.closeSync(fd); }
-  const header = head.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
+  const header = noteFormats.isHtmlNote(target)
+    ? head.match(/<script\s+type=["']application\/yaml["']\s+id=["']dm-metadata["']\s*>\r?\n?([\s\S]*?)<\/script\s*>/i)?.[1]
+    : head.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
   if (!header) return fallback;
   const scalar = (key) => {
     const value = header.match(new RegExp(`^${key}:[ \\t]*([^\\r\\n]*)$`, "m"))?.[1]?.trim();
@@ -98,17 +102,18 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
     return resolved;
   }
 
-  function safeName(name, type) {
+  function safeName(name, type, format = "md") {
     let value = String(name || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "-");
     value = value.replace(/^\.+/, "").replace(/[. ]+$/, "");
     if (!value) value = type === "folder" ? "新建文件夹" : "未命名笔记";
-    if (type === "file" && !value.toLowerCase().endsWith(".md")) value += ".md";
+    // The chosen format decides the extension; a typed ".md"/".html" never converts a note.
+    if (type === "file") value = noteFormats.withExtension(noteFormats.stripExtension(value).replace(/[. ]+$/, "") || "未命名笔记", format);
     return value;
   }
 
-  function uniquePath(parentRelative, name, type) {
+  function uniquePath(parentRelative, name, type, format) {
     const parent = resolveSafe(parentRelative);
-    const parsed = path.parse(safeName(name, type));
+    const parsed = path.parse(safeName(name, type, format));
     let candidate = path.join(parent, parsed.base);
     let index = 2;
     while (fs.existsSync(candidate)) {
@@ -182,7 +187,7 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
     const entries = fs.readdirSync(directory, { withFileTypes: true });
     return entries
       .filter((entry) => entry.name.toLowerCase() !== ".git" && !entry.isSymbolicLink() &&
-        (entry.isDirectory() || (entry.isFile() && entry.name.toLowerCase().endsWith(".md"))))
+        (entry.isDirectory() || (entry.isFile() && noteFormats.isNotePath(entry.name))))
       .sort((a, b) => {
         if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
         return a.name.localeCompare(b.name, "zh-CN", { numeric: true });
@@ -204,6 +209,7 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
           type: "file",
           name: entry.name,
           path: relative,
+          format: noteFormats.formatOf(entry.name),
           appearance: appearances[relative],
           updatedAt: stat.mtimeMs,
           size: stat.size,
@@ -352,13 +358,13 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
     },
     read(relativePath) {
       const target = resolveSafe(relativePath);
-      if (!target.toLowerCase().endsWith(".md")) throw new Error("仅支持 Markdown 文件");
+      if (!noteFormats.isNotePath(target)) throw new Error("仅支持 Markdown 或 HTML 笔记");
       const raw = fs.readFileSync(target, "utf8");
       return isQuickNote(target) ? parseQuickNote(raw).body : raw;
     },
     write(relativePath, content) {
       const target = resolveSafe(relativePath);
-      if (!target.toLowerCase().endsWith(".md")) throw new Error("仅支持 Markdown 文件");
+      if (!noteFormats.isNotePath(target)) throw new Error("仅支持 Markdown 或 HTML 笔记");
       if (!fs.existsSync(target)) noteHistory?.reconcile({ root, list: () => readTree() });
       noteHistory?.beforeWrite({ root, list: () => readTree() }, toRelative(target));
       if (isQuickNote(target)) {
@@ -373,13 +379,17 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
       trackHistory(toRelative(target));
       return { path: toRelative(target), updatedAt: fs.statSync(target).mtimeMs };
     },
-    createFile(parentRelative, name) {
+    createFile(parentRelative, name, format = "md") {
       noteHistory?.reconcile({ root, list: () => readTree() });
-      const target = uniquePath(parentRelative, name, "file");
-      writeAtomic(target, `# ${path.parse(target).name}\n\n`);
+      const target = uniquePath(parentRelative, name, "file", noteFormats.normalizeFormat(format));
+      const title = path.parse(target).name;
+      writeAtomic(target, noteFormats.isHtmlNote(target)
+        ? htmlNotes.composeFile({ title, body: `<h1>${htmlNotes.escapeHtml(title)}</h1><p></p>` })
+        : `# ${title}\n\n`);
       return toRelative(target);
     },
-    createNote({ type, title } = {}) {
+    createNote({ type, title, format = "md" } = {}) {
+      format = noteFormats.normalizeFormat(format);
       noteHistory?.reconcile({ root, list: () => readTree() });
       const kind = notesHome.kind(type);
       getPkbPaths(root); // Refuse a corrupt manifest instead of silently changing routing.
@@ -387,12 +397,13 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
       const initialized = pkb.status().initialized;
       const resolvedTitle = String(title || "").replace(/[\r\n\x00-\x1f]+/g, " ").trim().slice(0, 120) ||
         (type === "daily" ? notesHome.localDay() : `未命名${kind.label}`);
-      if (initialized && type !== "blank") return pkb.createNote({ type, title: resolvedTitle });
+      if (initialized && type !== "blank") return pkb.createNote({ type, title: resolvedTitle, format });
       const parent = initialized ? "" : kind.folder;
       const folder = resolveSafe(parent);
       fs.mkdirSync(folder, { recursive: true });
-      const target = uniquePath(parent, resolvedTitle, "file");
-      fs.writeFileSync(target, notesHome.compose(type, resolvedTitle, crypto.randomUUID()), { encoding: "utf8", flag: "wx", mode: 0o600 });
+      const target = uniquePath(parent, resolvedTitle, "file", format);
+      const markdown = notesHome.compose(type, resolvedTitle, crypto.randomUUID());
+      fs.writeFileSync(target, format === "html" ? htmlNotes.fromMarkdown(markdown, resolvedTitle) : markdown, { encoding: "utf8", flag: "wx", mode: 0o600 });
       return { path: toRelative(target) };
     },
     // AI output goes to the PKB output folders when initialized, otherwise to a plain top-level folder.
@@ -423,8 +434,8 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
     setAppearance(relativePath, value) {
       const target = resolveSafe(relativePath);
       const stat = fs.statSync(target);
-      if (target === root || (!stat.isDirectory() && !(stat.isFile() && target.toLowerCase().endsWith(".md")))) {
-        throw new Error("仅支持为笔记文件夹和 Markdown 笔记设置外观");
+      if (target === root || (!stat.isDirectory() && !(stat.isFile() && noteFormats.isNotePath(target)))) {
+        throw new Error("仅支持为笔记文件夹和笔记设置外观");
       }
       const appearance = noteAppearance.normalize(value);
       const values = readAppearances(true);
@@ -444,8 +455,9 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
       if (typeof parent !== 'string' || !fs.statSync(resolveSafe(parent)).isDirectory()) throw new Error('请选择有效的目标文件夹');
       const folder = resolveSafe(parent);
       if (type === 'folder' && (folder === source || folder.startsWith(source + path.sep))) throw new Error('不能把文件夹移入自身或子文件夹');
-      if (folder === path.dirname(source) && safeName(name, type) === path.basename(source)) return toRelative(source);
-      const target = uniquePath(parent, name, type);
+      const format = noteFormats.formatOf(source) || "md";
+      if (folder === path.dirname(source) && safeName(name, type, format) === path.basename(source)) return toRelative(source);
+      const target = uniquePath(parent, name, type, format);
       renameWithAppearance(source, target);
       return toRelative(target);
     },

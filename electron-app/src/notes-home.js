@@ -8,6 +8,10 @@
     { type: 'project', label: '项目概览', hint: '梳理目标、计划与进展', folder: 'Projects', mark: '项', sections: ['目标', '计划', '进展', '下一步'] },
     { type: 'person', label: '人物档案', hint: '记录关系与交流线索', folder: 'People', mark: '人', sections: ['关系', '联系方式', '交流记录', '备注'] },
   ];
+  // Same glyphs as the file tree: blocks for HTML notes, "M↓" for Markdown.
+  const typeIcon = file => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H5v18h14V8l-5-5Z"/><path d="M14 3v5h5"/>${/\.html$/i.test(file)
+    ? '<rect x="8" y="11" width="3.4" height="3.4" rx=".6"/><rect x="12.6" y="11" width="3.4" height="3.4" rx=".6"/><path d="M8 17.6h8"/>'
+    : '<path d="M8 17v-5l2 2.4 2-2.4v5M15.5 12v5M14 15.5l1.5 1.5 1.5-1.5"/>'}</svg>`;
   const localDay = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   function kind(type) {
     const result = kinds.find(item => item.type === type);
@@ -22,7 +26,7 @@
       ...item.sections.flatMap(section => [`## ${section}`, '']), ''].join('\n');
   }
   function isPersonal(file) {
-    return file.type === 'file' && /\.md$/i.test(file.path) && file.path.toLowerCase() !== '20_work/22_tasks/backlog.md' && !file.path.split('/').some(part =>
+    return file.type === 'file' && /\.(md|html)$/i.test(file.path) && file.path.toLowerCase() !== '20_work/22_tasks/backlog.md' && !file.path.split('/').some(part =>
       part.startsWith('.') || ['_system', 'templates', 'template', '模板'].includes(part.toLowerCase()));
   }
   function filesFromTree(tree) {
@@ -54,7 +58,7 @@
     const files = select(filesFromTree(tree), query, sort);
     return `<div class="notes-home-result-count" role="status">${query.trim() ? `找到 ${files.length} 篇笔记` : `按${sort === 'createdAt' ? '创建' : '更新时间'}排序`}${files.length > 20 ? ' · 显示前 20 篇，请搜索缩小范围' : ''}</div>
       ${files.length ? `<div class="notes-home-list">${files.slice(0, 20).map(file => `<button type="button" class="notes-home-note" data-action="home-open" data-path="${esc(file.path)}" style="${appearance.style(file)}">
-        <span class="notes-home-note-icon" aria-hidden="true">${esc(appearance.get(file).emoji) || '↗'}</span><span class="notes-home-note-info"><strong>${esc(file.title || file.name.replace(/\.md$/i, ''))}</strong><small>${esc(file.path)}</small></span>
+        <span class="notes-home-note-icon" title="${/\.html$/i.test(file.path) ? 'HTML 块编辑笔记' : 'Markdown 笔记'}">${esc(appearance.get(file).emoji) || typeIcon(file.path)}</span><span class="notes-home-note-info"><strong>${esc(file.title || file.name.replace(/\.(md|html)$/i, ''))}</strong><small>${esc(file.path)}</small></span>
         <time datetime="${file[sort] ? new Date(file[sort]).toISOString() : ''}">${formatDate(file[sort])}</time></button>`).join('')}</div>` : `<div class="notes-home-empty"><strong>${query.trim() ? '没有找到相关笔记' : '从第一篇笔记开始'}</strong><p>${query.trim() ? '试试标题或路径中的其他关键词，也可以搜索正文。' : '点击上方卡片创建笔记，你的记录会出现在这里。'}</p></div>`}`;
   }
   function render({ tree, vaultRoot, query = '', sort = 'updatedAt', fullText = false, now = new Date() }) {

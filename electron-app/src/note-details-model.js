@@ -62,7 +62,7 @@ function extractLinks(text) {
 }
 
 const key = value => String(value).normalize('NFC').toLocaleLowerCase();
-const stem = file => file.split('/').at(-1).replace(/\.md$/i, '');
+const stem = file => file.split('/').at(-1).replace(/\.(md|html)$/i, '');
 function parseNote(file) {
   const parts = splitMetadata(file.content);
   let metadata = {};
@@ -89,13 +89,18 @@ function buildRelations(files, currentPath) {
     let target;
     try { target = decodeURIComponent(link.target.split(/[?#]/)[0]).trim(); } catch { target = ''; }
     if (!target) return null;
-    if (link.kind === 'markdown' && /\.[^/]+$/.test(target) && !/\.md$/i.test(target)) return null;
-    if (!/\.md$/i.test(target)) target += '.md';
-    const relative = resolveRelative(source, target);
-    if (relative === null) return { ...link, status: 'missing' };
-    const exact = byPath.get(key(relative)) || (link.kind === 'wiki' ? byPath.get(key(target.replace(/^\//, ''))) : null);
+    if (link.kind === 'markdown' && /\.[^/]+$/.test(target) && !/\.(md|html)$/i.test(target)) return null;
+    // Without an extension a link may point at a Markdown or an HTML note; Markdown wins.
+    const candidates = /\.(md|html)$/i.test(target) ? [target] : [`${target}.md`, `${target}.html`];
+    let exact = null, relative = null;
+    for (const candidate of candidates) {
+      relative = resolveRelative(source, candidate);
+      if (relative === null) return { ...link, status: 'missing' };
+      exact = byPath.get(key(relative)) || (link.kind === 'wiki' ? byPath.get(key(candidate.replace(/^\//, ''))) : null);
+      if (exact) break;
+    }
     if (exact) return { ...link, path: exact.path, title: exact.title, status: 'resolved' };
-    const label = key(target.replace(/^\//, '').replace(/\.md$/i, ''));
+    const label = key(target.replace(/^\//, '').replace(/\.(md|html)$/i, ''));
     const matches = link.kind === 'wiki' && !label.includes('/') ? notes.filter(note =>
       [stem(note.path), note.title, ...note.aliases].some(value => key(value) === label)) : [];
     return matches.length === 1 ? { ...link, path: matches[0].path, title: matches[0].title, status: 'resolved' }

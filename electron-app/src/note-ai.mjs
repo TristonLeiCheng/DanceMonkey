@@ -5,6 +5,15 @@ const sessions = new Map();
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const markdown = text => window.DOMPurify.sanitize(window.marked.parse(text, { gfm: true }));
 const { withLinks } = model;
+// Shared by Markdown and HTML notes: answers are Markdown and HTML notes convert them to blocks.
+const PROMPTS = ['总结当前笔记的要点', '整理成结构清晰的笔记：标题分层、要点列表，适合时使用表格', '提取待办事项，输出为任务列表'];
+/** Pre-fills the composer for a note before its panel opens (e.g. "AI 起草" when creating a note). */
+export function prefill(root, path, draft) {
+  const key = `${root}\0${path}`;
+  let state = sessions.get(key);
+  if (!state) { state = { messages: [], draft: '', references: [], revision: 0 }; sessions.set(key, state); }
+  state.draft = String(draft || '').slice(0, 8000);
+}
 export const conversationHistory = model.conversationHistory;
 export function create({ api, root, path, getText, getSavedText, getSelection, applyEdit, canEdit, save, openNote, flush = () => {} }) {
   const key = `${root}\0${path}`;
@@ -57,7 +66,7 @@ export function create({ api, root, path, getText, getSavedText, getSelection, a
       <div class="nai-heading"><span>笔记助手</span><button type="button" data-nai="reload" ${busy || loading ? 'disabled' : ''}>重新载入</button><button type="button" data-nai="clear" ${busy || loading || historyError ? 'disabled' : ''}>新对话</button></div>
       <div class="nai-messages" role="log" aria-label="笔记 AI 对话" tabindex="0">${state.messages.map((item, index) => `<article class="nai-message ${item.role}"><strong>${item.role === 'user' ? '你' : 'AI'}</strong><div class="nai-markdown">${item.role === 'user' ? esc(item.content) : markdown(item.content)}</div>${item.role === 'assistant' ? `<div class="nai-sources">${item.sources.map(source => `<button type="button" data-nai="source" data-message="${index}" data-source="${esc(source.id)}" title="${esc(source.path)}">[${esc(source.id)}] ${esc(source.title)}</button>`).join('')}</div>${item.incomplete ? '<p>未完整生成 · 部分回答</p>' : ''}${item.content ? `<button type="button" data-nai="preview" data-message="${index}">预览写入…</button>` : '<p>回答未完成，可以重新提问。</p>'}` : ''}</article>`).join('')}
         ${busy ? `<article class="nai-message user"><strong>你</strong><div>${esc(pending)}</div></article><article class="nai-message assistant"><strong>AI</strong><div class="nai-markdown" data-nai-stream>${partial ? markdown(partial) : '正在阅读笔记…'}</div></article>` : ''}
-        ${!state.messages.length && !busy ? '<div class="nai-empty">围绕当前笔记提问，或输入 @ 引用其他笔记。<div><button type="button" data-nai="prompt">总结当前笔记的要点</button></div></div>' : ''}</div>
+        ${!state.messages.length && !busy ? `<div class="nai-empty">围绕当前笔记提问，或输入 @ 引用其他笔记。<div>${PROMPTS.map(prompt => `<button type="button" data-nai="prompt">${esc(prompt)}</button>`).join('')}</div></div>` : ''}</div>
       <div class="nai-references" aria-label="已选参考笔记">${state.references.map((item, index) => `<button type="button" data-nai="remove" data-index="${index}" title="移除 ${esc(item.path)}" ${busy ? 'disabled' : ''}>@ ${esc(item.title)} ×</button>`).join('')}</div>
       <form class="nai-composer"><label class="visually-hidden" for="nai-question">向当前笔记提问</label><textarea id="nai-question" rows="3" maxlength="8000" placeholder="问当前笔记… 输入 @ 引用其他笔记" ${!available || busy || loading || historyError ? 'disabled' : ''}>${esc(state.draft)}</textarea><div class="nai-picker" role="listbox" aria-label="选择引用笔记" hidden></div><div class="nai-composer-tools"><button type="button" data-nai="mention" ${!available || busy || loading || historyError ? 'disabled' : ''}>@ 引用笔记</button><button type="${busy ? 'button' : 'submit'}" ${busy ? 'data-nai="stop"' : ''} ${!available || loading || historyError ? 'disabled' : ''}>${busy ? '停止' : '发送'}</button></div></form>
       <div class="nai-status" role="status" data-nai-status>${esc(!available ? '请在桌面版中配置 AI 后使用。' : loading ? '正在读取历史对话…' : notice)}</div>${lastEdit ? '<button type="button" data-nai="undo">撤销上次 AI 写入</button>' : ''}`;

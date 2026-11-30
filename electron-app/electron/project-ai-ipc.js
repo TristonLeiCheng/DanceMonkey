@@ -66,7 +66,7 @@ function registerProjectAiIpc({ ipcMain, trusted, getGeneration, assertWritable,
       reconcile();
       const workspace = getWorkspace();
       const chatStore = getChatStore();
-      const selected = chatStore.resolveReferences(workspace.root, payload.referenceItems || (payload.references || []).map((file) => ({ path: file, title: path.posix.basename(file, ".md") })));
+      const selected = chatStore.resolveReferences(workspace.root, payload.referenceItems || (payload.references || []).map((file) => ({ path: file, title: path.posix.basename(file).replace(/\.(md|html)$/i, "") })));
       const request = projectAi.buildProjectChatRequest(workspace, getZenStore().load(), { ...payload,
         references: selected.map((item) => item.path), messages: chatStore.resolveMessages(workspace.root, payload.messages) });
       request.sources = chatStore.resolveReferences(workspace.root, request.sources);

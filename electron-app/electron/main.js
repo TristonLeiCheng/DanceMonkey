@@ -20,6 +20,11 @@ const { createFolderSyncScheduler, normalizeProfiles } = require("./folder-sync-
 const { createLegacyConfig } = require("./legacy-config");
 const { createPlatformAdapter } = require("./platform");
 const { createQuickAccessService } = require("./quick-access");
+const { createBookmarksSync } = require('./bookmarks-sync');
+const { createBookmarksGitHub } = require('./bookmarks-github');
+const { registerBookmarksSyncIpc } = require('./bookmarks-sync-ipc');
+const { createBookmarkCredentials } = require('./bookmark-credentials');
+const { registerBookmarkCredentialsIpc } = require('./bookmark-credentials-ipc');
 const { createScreenshotController } = require("./screenshot-controller");
 const { createStore } = require("./store");
 const { createWorkspace } = require("./workspace");
@@ -105,6 +110,8 @@ let aiService;
 let zenTaskStore;
 let projectChatStore;
 let quickAccessService;
+let bookmarksSync;
+let bookmarkCredentials;
 let folderSyncService;
 let folderSyncScheduler;
 let appUpdateService;
@@ -322,6 +329,8 @@ app.whenReady().then(() => {
     assertWritable: generation => githubNotes.assertWritable(generation),
     extractTasks: (state, input) => projectAi.extractNoteTasks(aiService, state, input),
     cancelAi: (requestId) => aiService.cancel(requestId),
+    exportDirectory: process.env.DM_E2E_ROOT ? path.join(process.env.DM_E2E_ROOT, "exports") : null,
+    defaultExportDirectory: () => app.getPath("documents"),
     isBusy: () => githubNotes.editorBusy || Boolean(quitController?.pending),
     canClose: () => Boolean(quitController?.allowed),
     trusted: githubNotes.trusted,
@@ -385,6 +394,32 @@ app.whenReady().then(() => {
     documents: app.getPath("documents"),
     downloads: app.getPath("downloads"),
   });
+  bookmarksSync = createBookmarksSync({
+    directory: path.join(app.getPath('userData'), 'bookmarks-sync'), store: quickAccessService.bookmarksStore,
+    github: githubNotes, transport: createBookmarksGitHub({ fetch: fetchWithSystemProxy }),
+    onChanged: payload => {
+      for (const win of editorWindows()) if (win && !win.isDestroyed()) win.webContents.send('bookmarksSync:changed', payload);
+    },
+  });
+  registerBookmarksSyncIpc({ ipcMain, trusted: githubNotes.trusted, service: bookmarksSync, shell });
+  bookmarkCredentials = createBookmarkCredentials({
+    directory: path.join(app.getPath('userData'), 'bookmark-credentials'), store: quickAccessService.bookmarksStore, safeStorage, clipboard,
+    onChanged: payload => {
+      if (workspaceWindow && !workspaceWindow.isDestroyed()) workspaceWindow.webContents.send('bookmarkCredentials:changed', payload);
+    },
+  });
+  registerBookmarkCredentialsIpc({ ipcMain, service: bookmarkCredentials,
+    trusted: event => githubNotes.trusted(event) && event.sender === workspaceWindow?.webContents && new URL(event.senderFrame.url).hash === '#workspace/links',
+  });
+  const hideBookmarkCredentials = () => {
+    void bookmarkCredentials.lock();
+    if (workspaceWindow && !workspaceWindow.isDestroyed()) workspaceWindow.webContents.send('bookmarkCredentials:hide');
+  };
+  let credentialScreenLocked = false;
+  powerMonitor.on('lock-screen', () => { credentialScreenLocked = true; hideBookmarkCredentials(); });
+  powerMonitor.on('suspend', hideBookmarkCredentials);
+  powerMonitor.on('unlock-screen', () => { credentialScreenLocked = false; bookmarkCredentials.unlock(); });
+  powerMonitor.on('resume', () => { if (!credentialScreenLocked) bookmarkCredentials.unlock(); });
   folderSyncService = createBackgroundFolderSync(app.getPath("appData"));
   folderSyncScheduler = createFolderSyncScheduler({
     getProfiles: listSyncProfiles,
@@ -585,13 +620,15 @@ app.whenReady().then(() => {
       aiService.cancelAll();
       personaService.cancelAll();
       outlookImporter.cancelAll();
-      await githubNotes.shutdown();
+      await Promise.all([bookmarksSync.shutdown(), bookmarkCredentials.shutdown(), githubNotes.shutdown()]);
       while (syncAbortControllers.size || screenshotController.writing) {
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
     },
     resumeBackground: () => {
       githubNotes.resume();
+      bookmarksSync.resume();
+      bookmarkCredentials.resume();
       appUpdateController.start();
       folderSyncScheduler.start();
       reminderService?.start();
@@ -707,9 +744,9 @@ app.whenReady().then(() => {
     refreshQuickNotes();
     return result;
   });
-  ipcMain.handle("workspace:createFile", (_e, parent, name, generation) => {
+  ipcMain.handle("workspace:createFile", (_e, parent, name, format, generation) => {
     githubNotes.assertWritable(generation);
-    const result = workspaceStore.createFile(parent, name);
+    const result = workspaceStore.createFile(parent, name, format);
     refreshQuickNotes();
     return result;
   });
@@ -777,6 +814,22 @@ app.whenReady().then(() => {
       return zenTaskStore[method](...args);
     });
   }
+  const bookmarkHandle = (channel, handler) => ipcMain.handle(channel, (event, ...args) => {
+    if (!githubNotes.trusted(event)) throw new Error('无效的书签请求');
+    return handler(...args);
+  });
+  bookmarkHandle("bookmarks:load", () => quickAccessService.loadBookmarks());
+  bookmarkHandle("bookmarks:change", command => quickAccessService.changeBookmarks(command));
+  bookmarkHandle("bookmarks:undo", revision => quickAccessService.undoBookmarks(revision));
+  bookmarkHandle("bookmarks:pathKind", async target => {
+    if (typeof target !== 'string' || !path.isAbsolute(target)) throw new Error('无效的文件路径');
+    const info = await fs.promises.stat(target);
+    return info.isDirectory() ? 'folder' : 'file';
+  });
+  bookmarkHandle("bookmarks:browse", async kind => {
+    const result = await dialog.showOpenDialog(workspaceWindow, { properties: [kind === 'folder' ? 'openDirectory' : 'openFile'] });
+    return result.canceled ? null : result.filePaths[0];
+  });
   ipcMain.handle("quickAccess:list", () => quickAccessService.list());
   ipcMain.handle("quickAccess:add", (_event, input) => quickAccessService.add(input));
   ipcMain.handle("quickAccess:update", (_event, id, input) =>

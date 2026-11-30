@@ -106,7 +106,7 @@ test("preload resume adopts the new write generation before editor callback", as
   await new Promise(setImmediate);
   harness.api.githubSync.onEditor(async () => { await harness.api.workspace.createFile("", "after"); });
   await harness.listeners.get("githubSync:editor")({}, { id: "resume", phase: "resume", generation: 5 });
-  assert.equal(harness.calls.find(([channel]) => channel === "workspace:createFile")[3], 5);
+  assert.equal(harness.calls.find(([channel]) => channel === "workspace:createFile")[4], 5);
   assert.equal(harness.sent[0][1].error, undefined);
 });
 

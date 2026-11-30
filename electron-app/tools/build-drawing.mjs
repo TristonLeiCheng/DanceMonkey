@@ -13,11 +13,19 @@ const onlyChinese = {
     context.onLoad({ filter: /.*/, namespace: 'dropped-locale' }, () => ({ contents: 'export default {};', loader: 'js' }));
   },
 };
+// Excalidraw's stylesheet loads its UI font as ./fonts/...; the bundle CSS lives
+// in src/, so point those URLs at the copies in vendor/excalidraw/fonts.
+const localFonts = {
+  name: 'excalidraw-fonts-from-vendor',
+  setup(context) {
+    context.onResolve({ filter: /^\.\/fonts\/.+\.woff2$/ }, args => ({ path: `../vendor/excalidraw/${args.path.slice(2)}`, external: true }));
+  },
+};
 const result = await build({
   entryPoints: [path.join(root, 'src/drawing-editor.mjs')],
   outfile: path.join(root, 'src/drawing-editor.bundle.js'),
   bundle: true, format: 'iife', target: 'chrome120', minify: true, conditions: ['production'],
   define: { 'process.env.NODE_ENV': '"production"', 'process.env.IS_PREACT': '"false"' },
-  loader: { '.woff2': 'empty' }, plugins: [onlyChinese], logLevel: 'warning', metafile: true,
+  plugins: [onlyChinese, localFonts], logLevel: 'warning', metafile: true,
 });
 for (const [file, output] of Object.entries(result.metafile.outputs)) console.log(`${path.relative(root, file)}  ${(output.bytes / 1e6).toFixed(2)} MB`);

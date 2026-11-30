@@ -324,7 +324,10 @@ try {
   // Nothing was fetched from the network: fonts come from vendor/excalidraw.
   const remote = await evaluate(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>(n.startsWith('http:')||n.startsWith('https:'))&&!n.startsWith('http://127.0.0.1'))`);
   assert.deepEqual(remote, []);
-  assert.ok(await evaluate(`performance.getEntriesByType('resource').some(e=>e.name.includes('vendor/excalidraw/fonts/'))`));
+  // file:// font loads are not in resource timing, so check the font faces themselves.
+  const faces = await evaluate(`[...document.fonts].map(f=>f.family.replace(/"/g,'')+':'+f.status)`);
+  assert.ok(faces.includes('Nunito:loaded'), faces.join());
+  assert.equal(faces.filter(face => face.endsWith(':error')).length, 0, faces.join());
   // Reopen from the drawing's button, change nothing, cancel: the note is unchanged.
   const beforeReopen = read('块编辑验收.html');
   await evaluate(`document.querySelector('.hx-content .hx-drawing-edit').click()`);

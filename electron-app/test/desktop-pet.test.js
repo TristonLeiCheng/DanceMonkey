@@ -65,7 +65,7 @@ test('all original species render with expressions and life accessories at all f
     }
     assert.notDeepEqual(sprites.render(animal, 'normal'), sprites.render(animal, 'working'));
   }
-  assert.equal(appearances.size, 13);
+  assert.equal(appearances.size, 16);
   assert.notDeepEqual(sprites.render('cat', 'normal', 0), sprites.render('cat', 'normal', 1));
 });
 
@@ -185,7 +185,7 @@ test('task reminder timers honor enable and interval changes instead of resettin
 
 
 test('工程师 is additive, normalizes and applies from settings at every legacy size', () => {
-  assert.equal(Object.keys(ANIMALS).length, 24);
+  assert.equal(Object.keys(ANIMALS).length, 27);
   assert.equal(normalizeSettings({ petAnimal: 'engineer-fox' }).petAnimal, 'engineer-fox');
   const h = harness({ petModeEnabled: true }); h.pet.sync();
   h.config.petAnimal = 'engineer-fox'; h.pet.sync();
@@ -459,4 +459,28 @@ test('app announcements show a bubble that opens the given section, but never in
   h.time(30000); h.emit('pet:menu');
   assert.equal(h.pet.announce('第二条'), false, 'an open menu is not interrupted');
   h.pet.dispose();
+});
+
+test('owl, sloth and lucky cat are distinct pixel pets with their own lines and a beckoning paw', () => {
+  const dialogue = require('../src/pet-dialogue');
+  const ids = ['owl', 'sloth', 'lucky-cat'];
+  for (const id of ids) {
+    assert.ok(ANIMALS[id], id);
+    assert.ok(sprites.animals.includes(id), id);
+    assert.ok(dialogue.taps[id]?.length >= 3, id);
+    assert.equal(normalizeSettings({ petAnimal: id }).petAnimal, id);
+    const pixels = Buffer.from(sprites.render(id, 'normal', 0));
+    let opaque = 0; for (let i = 3; i < pixels.length; i += 4) if (pixels[i] === 255) opaque++;
+    assert.ok(opaque > 250, `${id} draws a full character`);
+  }
+  const looks = ids.map(id => Buffer.from(sprites.render(id, 'normal', 0)).toString('base64'));
+  assert.equal(new Set([...looks, Buffer.from(sprites.render('cat', 'normal', 0)).toString('base64')]).size, 4);
+  // The lucky cat's raised paw moves between frames 0 and 1; its body does not change size.
+  assert.notDeepEqual(sprites.render('lucky-cat', 'normal', 0), sprites.render('lucky-cat', 'normal', 1));
+});
+
+test('the settings pet list matches the registry exactly (names included)', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/workspace-modules.js'), 'utf8');
+  const literal = source.match(/const petAnimals = (\{[^\n]*\});/)[1];
+  assert.deepEqual(Function(`return ${literal}`)(), ANIMALS);
 });

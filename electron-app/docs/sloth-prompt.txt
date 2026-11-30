@@ -1,0 +1,15 @@
+Use case: stylized-concept.
+Asset type: production transparent PNG animation sprite atlas for a desktop pet application.
+Primary request: an irresistibly cute fluffy baby THREE-TOED SLOTH, matching a polished soft 3D animated toy companion aesthetic. Shaggy soft taupe-brown fur, cream face with the characteristic dark brown eye-mask stripes, small dark glossy eyes, tiny dark nose, permanent gentle smile, long arms with three soft cream claws, rosy cheeks. Oversized round head and compact chubby baby body. No clothes. Calm, unhurried, content personality. A short leafy green branch appears only in the working and curious rows.
+Composition: EXACTLY 4 columns by 9 rows, 36 separate full-body poses. Portrait image approximately 1024x2304. Strict uniform invisible grid. Each pose centered within its own square cell, consistent character scale across ALL 36 cells. Every sloth must be fully inside its cell with at least 24 pixels fully TRANSPARENT margin from ALL cell edges. Wide transparent gaps between every row and column. No overlapping neighboring poses, no clipped arms, claws or feet, no floor, no tree trunks reaching cell edges, no cast shadow, no decorative elements, NO text, labels, borders, grid lines or watermarks.
+Frames read left to right as four sequential animation phases per row. Keep species, anatomy, face, lighting and proportions perfectly consistent; all motion should look slow and relaxed:
+Row 1 idle: front-facing sitting upright, arms resting on belly, eyes open / slow half blink / closed blink / open; contented smile.
+Row 2 walk right: full profile facing RIGHT in all four cells, slow deliberate crawl with long arms reaching forward, four clear phases. Centered body.
+Row 3 walk left: full profile facing LEFT in all four cells, corresponding four slow crawling phases.
+Row 4 wave: front-facing raises one long arm very slowly / waves outward / waves inward / lowers arm, sleepy happy smile.
+Row 5 jump: small lazy hop: crouch / lifts slightly with arms up / tiny airborne moment with surprised smile / landed sitting. Keep scale consistent.
+Row 6 disappointed: head droops / looks down / eyes closed sigh / looks up slowly, no tears.
+Row 7 sleepy: yawns widely / eyes drooping / hugs own knees and dozes / fully asleep curled up, no sleep icons.
+Row 8 working: sitting, holds the SAME short leafy branch in both arms in all four cells, slowly lifts a leaf / nibbles / chews / content chewing with eyes half closed.
+Row 9 curious: sitting holding the SAME leafy branch upright like a little tree, peeks left around it / center / peeks right / looks up, gentle inquisitive expression.
+Rendering: exquisite soft shaggy fur detail, clean transparent edges, smooth sculpted 3D volume, warm diffuse studio light, readable at 68 pixel desktop size. GENUINE TRANSPARENT ALPHA BACKGROUND across entire sheet; straight alpha with no colored halos, fringes or matte color bleeding on the edges. No opaque backdrop or checkerboard painting. Only the 36 sloths and their small branch props.

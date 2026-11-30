@@ -29,7 +29,7 @@ test('release preflight indexes every real skin and refuses missing or modified 
     assert.throws(() => writePetCatalog(f.source), /ENOENT/, `reject missing ${file}`);
     f.put(file,bytes);
   }
-  assert.equal(Object.values(catalog.animals).filter(entry=>!entry.retired).length,24);
+  assert.equal(Object.values(catalog.animals).filter(entry=>!entry.retired).length,27);
   assert.deepEqual(catalog.animals['operator-rabbit'],{name:'已移除的话务员兔子',retired:true,replacement:'human'});
   assert.doesNotThrow(()=>assertPetUpdateCompatible(f.app,'operator-rabbit'));
   assert.equal(require('../electron/pet-model').normalizeSettings({petAnimal:'operator-rabbit'}).petAnimal,'human');

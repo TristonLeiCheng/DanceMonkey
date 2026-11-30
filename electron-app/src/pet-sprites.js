@@ -18,6 +18,9 @@
     penguin: ['424c63','728197','faf2dd','a7bbcf','ecac69','59677f'],
     turtle: ['536653','91b698','dce5b2','c9d9aa','e7af9d','71927c'],
     hedgehog: ['68504c','b28e77','eed8b7','dec1a0','e8afa6','93705e'],
+    owl: ['4d3f52','a88a6c','f1e0c4','fff4df','f0b75e','7a604f'],
+    sloth: ['584a43','a8937b','ecdfc7','f8f0e0','e6a49a','5f4d43'],
+    'lucky-cat': ['5d4b53','f7f1e7','ffffff','fffaf1','d4504b','efb349'],
   };
   const color = hex => [parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16),255];
   const mix = (a,b,t) => a.map((v,i) => i===3 ? v : Math.round(v+(b[i]-v)*t));
@@ -191,6 +194,45 @@
       feet(27,Mid,8,21);puff(17,12+bob,5,6,Mid);puff(12,16+bob,18,11,Light);
       eye(17,18+bob);eye(25,18+bob);rect(19,23+bob,2,1,Accent);box(27,22+bob,4,3,Outline,null);
     }
+    function owl() {
+      // Night-reading owl: ear tufts, cream facial disks and round glasses.
+      const flap=mood==='happy'&&frame===1?-2:0;
+      feet(28,Accent,10,18);puff(7,13+bob,19,16);oval(11,17+bob,11,10,Light);
+      for(let i=0;i<3;i++){pixel(13+i*3,20+bob,Detail);pixel(14+i*3,21+bob,Detail);pixel(15+i*3,20+bob,Detail);}
+      pixel(14,24+bob,Detail);pixel(17,24+bob,Detail);pixel(20,24+bob,Detail);
+      puff(3,15+bob+flap,6,11,Detail);puff(24,15+bob+flap,6,11,Detail);
+      triangle(7,2+bob,6,8,Mid);triangle(20,2+bob,6,8,Mid);
+      puff(6,5+bob,21,14);
+      oval(8,8+bob,8,8,Light,Outline);oval(17,8+bob,8,8,Light,Outline);line(15,11+bob,17,11+bob,Outline);
+      eye(10,10+bob);eye(20,10+bob);
+      rect(15,14+bob,3,1,Accent);pixel(16,15+bob,Accent);pixel(16,16+bob,Outline);
+    }
+    function sloth() {
+      // Unhurried sloth hugging a small branch; the whole body leans with the frame.
+      const lean=frame===2?1:0,branch=color('8b6b4e'),leaf=color('8fbf8a');
+      rect(25,4,2,25,branch);pixel(24,10,branch);oval(26,2,5,4,leaf,color('5f8a5c'));oval(22,6,4,3,leaf,color('5f8a5c'));
+      feet(27,Detail,8,17);puff(6+lean,13+bob,19,15);oval(10+lean,18+bob,11,8,Light);
+      puff(4+lean,17+bob,5,9);puff(17+lean,15+bob,10,5);pixel(26,16+bob,Highlight);pixel(26,18+bob,Highlight);
+      puff(5+lean,5+bob,19,14);oval(7+lean,8+bob,15,10,Light);
+      oval(7+lean,10+bob,6,4,Detail);oval(16+lean,10+bob,6,4,Detail);
+      if(mood==='sleepy'||frame===3){line(9+lean,12+bob,11+lean,12+bob,Highlight);line(18+lean,12+bob,20+lean,12+bob,Highlight);}
+      else {rect(9+lean,11+bob,2,2,ink);pixel(9+lean,11+bob,white);rect(18+lean,11+bob,2,2,ink);pixel(18+lean,11+bob,white);}
+      rect(13+lean,14+bob,3,2,Outline);line(12+lean,16+bob,14+lean,17+bob,Outline);line(14+lean,17+bob,16+lean,16+bob,Outline);
+      rect(8+lean,15+bob,2,1,Accent);rect(19+lean,15+bob,2,1,Accent);
+    }
+    function luckyCat() {
+      // Maneki-neko: calico patches, red collar with a gold bell, a koban coin and a
+      // raised paw beside the head that beckons across the four frames.
+      const beckon=[0,2,0,2][frame]+(mood==='happy'&&frame%2===0?-1:0),orange=color('e8964d'),black=color('4a3f47');
+      feet(27,Light,9,18);puff(7,17+bob,18,11);
+      triangle(5,2+bob,8,9,Mid);triangle(17,2+bob,8,9,Mid);triangle(7,5+bob,4,5,Accent,null);triangle(19,5+bob,4,5,Accent,null);
+      puff(4,6+bob,21,14);oval(15,6+bob,8,5,orange);oval(6,9+bob,4,3,black);
+      face(9,12+bob,8);line(2,15+bob,6,15+bob,Outline);line(2,17+bob,6,16+bob,Outline);
+      rect(8,19+bob,16,2,Accent);oval(15,20+bob,3,3,Detail,Outline);pixel(16,21+bob,Highlight);
+      oval(9,22+bob,9,6,Detail,Outline);rect(12,24+bob,3,1,color('b9822e'));pixel(13,23+bob,color('b9822e'));pixel(13,25+bob,color('b9822e'));
+      oval(19,23+bob,4,3,orange);
+      puff(24,10+beckon,6,10);oval(23,7+beckon,7,5,Light,Outline);pixel(25,8+beckon,Accent);pixel(27,8+beckon,Accent);pixel(26,9+beckon,Accent);
+    }
     function accessory() {
       const border=color('65566b');
       if(mood==='eating') {
@@ -217,7 +259,7 @@
     }
     // Keep the grounding shadow fixed while the body breathes. No opaque backdrop.
     oval(7,28,21,3,[65,60,79,28]);oval(11,29,13,2,[65,60,79,20]);
-    const draws={human,cat,dog,rabbit,fox,goose,cockroach,mosquito,capybara,frog,penguin,turtle,hedgehog};
+    const draws={human,cat,dog,rabbit,fox,goose,cockroach,mosquito,capybara,frog,penguin,turtle,hedgehog,owl,sloth,'lucky-cat':luckyCat};
     draws[animal]();accessory();
     return buffer;
   }

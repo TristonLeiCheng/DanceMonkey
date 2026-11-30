@@ -1,0 +1,15 @@
+Use case: stylized-concept.
+Asset type: production transparent PNG animation sprite atlas for a desktop pet application.
+Primary request: an irresistibly cute fluffy baby OWL who loves reading at night, matching a polished soft 3D animated toy companion aesthetic. Round chubby body, soft warm brown plumage with cream chevron-patterned belly, two small upright ear tufts, large cream facial disks, very large glossy amber-brown eyes, a small hooked golden beak, tiny golden talons. Wears small ROUND thin brass-rimmed reading glasses in every cell. Oversized head and compact baby body. No clothes. Wise, gentle, slightly sleepy personality. A small dark teal hardcover book appears only in the working and curious rows.
+Composition: EXACTLY 4 columns by 9 rows, 36 separate full-body poses. Portrait image approximately 1024x2304. Strict uniform invisible grid. Each pose centered within its own square cell, consistent character scale across ALL 36 cells. Every owl must be fully inside its cell with at least 24 pixels fully TRANSPARENT margin from ALL cell edges. Wide transparent gaps between every row and column. No overlapping neighboring poses, no clipped ear tufts, wings or feet, no floor or cast shadow, no decorative elements, NO text, labels, borders, grid lines or watermarks.
+Frames read left to right as four sequential animation phases per row. Keep species, anatomy, face, glasses, lighting and proportions perfectly consistent:
+Row 1 idle: front-facing standing, wings folded, eyes open / half blink / closed blink / open; gentle breathing, slight head bob.
+Row 2 walk right: three-quarter profile facing RIGHT in all four cells, waddling hop steps with talons alternating, wings slightly out for balance. Centered body.
+Row 3 walk left: three-quarter profile facing LEFT in all four cells, corresponding four waddling phases.
+Row 4 wave: front-facing raises one wing / waves outward / waves inward / lowers wing, friendly smile.
+Row 5 jump: crouch / rising with both wings spread / airborne gliding happily with wings open / landed with wings folding. All feathers stay inside the cell.
+Row 6 disappointed: ear tufts droop / looks down over glasses / eyes closed sigh / looks up softly, no tears.
+Row 7 sleepy: eyes half closed / head turns sideways and tucks / dozing with head tucked into chest feathers / fully asleep, glasses slightly askew, no sleep icons.
+Row 8 working: standing, holds the SAME open teal book with both wings in all four cells, reads left page / turns page / reads right page / adjusts glasses with one wing tip.
+Row 9 curious: holds the SAME closed teal book at chest, head tilts left / head turns almost sideways (owl-style) / tilts right / looks up thoughtfully.
+Rendering: exquisite soft feather detail, clean transparent edges, smooth sculpted 3D volume, warm diffuse studio light, readable at 68 pixel desktop size. GENUINE TRANSPARENT ALPHA BACKGROUND across entire sheet; straight alpha with no colored halos, fringes or matte color bleeding on the edges. No opaque backdrop or checkerboard painting. Only the 36 owls and their small book props.

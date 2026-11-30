@@ -127,8 +127,8 @@ try {
   await evaluate(`document.querySelector('[data-action="section"][data-value="settings"]').click()`);
   await waitFor(() => evaluate(`Boolean(document.querySelector('[name="petModeEnabled"]'))`), { process: electron });
   await evaluate(`document.querySelector('[data-settings-tab="pet"]').click()`);
-  assert.equal(await evaluate(`document.querySelectorAll('[name="petAnimal"] option').length`), 24);
-  assert.equal(await evaluate(`document.querySelectorAll('[data-pet-choice]').length`),24);
+  assert.equal(await evaluate(`document.querySelectorAll('[name="petAnimal"] option').length`), 27);
+  assert.equal(await evaluate(`document.querySelectorAll('[data-pet-choice]').length`),27);
   assert.equal(await evaluate(`document.querySelector('[data-pet-choice="operator-rabbit"]')===null`),true);
   // Preview draft choices without enabling or changing the desktop pet.
   await evaluate(`document.querySelector('[data-pet-group="animated"]').click()`);
@@ -161,7 +161,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('[name="petAnimal"]').value`),'realistic-cockroach','tab switching preserves the draft choice');
   await evaluate(`document.querySelector('[data-pet-group="pixel"]').click(); document.querySelector('[data-pet-choice="human"]').click()`);
   await waitFor(()=>evaluate(`document.querySelector('[data-pet-choice="human"] canvas').classList.contains('pet-picker-pixel')`));
-  assert.equal(await evaluate(`document.querySelectorAll('[data-pet-choice]:not([hidden])').length`),10);
+  assert.equal(await evaluate(`document.querySelectorAll('[data-pet-choice]:not([hidden])').length`),13);
   await evaluate(`document.querySelector('[data-pet-choice="human"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
   assert.equal(await evaluate(`document.querySelector('[name="petAnimal"]').value`),'rabbit','arrow keys select the next visible card');
   // Leaving settings while paused must disconnect the observer and event listeners too.

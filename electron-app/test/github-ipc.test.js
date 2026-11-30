@@ -254,3 +254,13 @@ test('background click skips modal confirmation, keeps writes available and stil
   assert.equal(h.effects.filter(effect => effect === 'sync').length, 1);
   assert.equal((await h.call('sync', { previewId: 'preview-id', background: true })).success, false);
 });
+
+test('bookmark services reuse main-process auth while excluding account switches and note sync', async t => {
+  const h = setup(t); let release;
+  assert.equal(h.service.authStatus().connected, true);
+  const operation = h.service.runWithAuth(async auth => { assert.equal(await auth.getToken(), 'SECRET'); await new Promise(resolve => { release = resolve; }); });
+  assert.equal((await h.call('disconnect')).success, false);
+  assert.equal((await h.call('configureAuth', {})).success, false);
+  assert.equal(h.service.busy, true); release(); await operation; assert.equal(h.service.busy, false);
+  assert.equal((await h.call('repositories')).success, true);
+});

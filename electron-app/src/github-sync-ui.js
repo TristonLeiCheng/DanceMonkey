@@ -124,25 +124,51 @@
     function conflictDetail(file) {
       return preview?.conflictDetails?.find((item) => item.path === file) || { path: file, options: ["local", "remote"] };
     }
+    function conflictRows() {
+      return (preview?.conflicts || []).flatMap(file => {
+        const detail = conflictDetail(file);
+        if (!detail.tasks) return [{ ...detail, key: file }];
+        return detail.tasks.map((task, index) => ({ ...task, path: file, taskId: task.id,
+          key: `task:${index}`, options: ["local", "remote"] }));
+      });
+    }
     function renderConflicts() {
       if (!preview?.conflicts?.length) return "";
-      const remaining = preview.conflicts.filter((file) => !choices.has(file)).length;
+      const rows = conflictRows();
+      const remaining = rows.filter(row => !choices.has(row.key)).length;
       const disabled = busy ? "disabled" : "";
-      const side = (title, item) => `<section><h5>${title}${item.deleted ? " · 已删除" : ` · ${item.bytes} 字节`}</h5>${item.deleted ? '<p>此版本中没有该文件。</p>' : item.text != null ? `<pre>${esc(item.text)}</pre>${item.truncated ? '<p>仅显示前 16 KB；处理时使用完整文件。</p>' : ""}` : /^data:image\/(png|jpeg|gif|webp);base64,/.test(item.image || "") ? `<img src="${attr(item.image)}" alt="${title}图片版本" />` : '<p>图片文件，可选择保留任一版本或两份都保留。</p>'}</section>`;
+      function side(title, item, isTask) {
+        const type = isTask ? "任务" : "文件";
+        let heading = title, body;
+        if (item.deleted) {
+          heading += " · 已删除";
+          body = `<p>此版本中没有该${type}。</p>`;
+        } else {
+          heading += isTask ? "改动" : ` · ${item.bytes} 字节`;
+          if (item.text != null) {
+            body = `<pre>${esc(item.text)}</pre>`;
+            if (item.truncated) body += isTask ? "<p>仅显示前 16000 个字符，选择后保留完整任务。</p>" : "<p>仅显示前 16 KB；处理时使用完整文件。</p>";
+          } else if (/^data:image\/(png|jpeg|gif|webp);base64,/.test(item.image || "")) {
+            body = `<img src="${attr(item.image)}" alt="${title}图片版本" />`;
+          } else body = "<p>图片文件，可选择保留任一版本或两份都保留。</p>";
+        }
+        return `<section><h5>${heading}</h5>${body}</section>`;
+      }
       return `<section class="github-conflicts" aria-label="解决同步冲突">
-        <h4>选择冲突处理方式 · 还剩 ${remaining} / ${preview.conflicts.length} 项</h4>
+        <h4>选择冲突处理方式 · 还剩 ${remaining} / ${rows.length} 项</h4>
         <p>选择不会立即修改文件。双方原始副本已自动备份，确认同步后才应用。</p>
         <div class="ws-settings-actions"><button type="button" data-module-action="github-conflicts-local" ${disabled}>全部保留本地</button><button type="button" data-module-action="github-conflicts-remote" ${disabled}>全部采用远端</button></div>
-        ${preview.conflicts.map((file) => {
-          const detail = conflictDetail(file), choice = choices.get(file);
-          const label = file === "Journal/task-module.json" ? "任务数据 · " : file === "Journal/zentask-projects.json" ? "项目数据 · " : "";
-          return `<article class="github-conflict"><h4 class="github-path">${esc(label + file)}</h4>
+        ${rows.map(detail => {
+          const { path: file, key, taskId } = detail, choice = choices.get(key);
+          const label = taskId ? `任务 · ${detail.title}` : file === "Journal/task-module.json" ? `任务数据 · ${file}` : file === "Journal/zentask-projects.json" ? `项目数据 · ${file}` : file;
+          const expanded = comparison?.key === key;
+          return `<article class="github-conflict"><h4 class="github-path">${esc(label)}</h4>
             <p>${detail.localDeleted ? "本地已删除，远端已修改。" : detail.remoteDeleted ? "远端已删除，本地已修改。" : "本地与远端都有不同内容。"}</p>
-            <div class="ws-settings-actions" role="group" aria-label="${attr(file)} 的处理方式">${detail.options.map((strategy) => `<button type="button" data-module-action="github-conflict-${strategy}" data-id="${attr(file)}" aria-pressed="${choice === strategy}" ${disabled}>${strategy === "local" && detail.localDeleted ? "采用本地删除" : strategy === "remote" && detail.remoteDeleted ? "采用远端删除" : strategyLabels[strategy]}</button>`).join("")}</div>
-            ${choice ? `<p class="github-choice">已选择：${esc(strategyLabels[choice])}${choice === "both" ? detail.localDeleted || detail.remoteDeleted ? "；保留仍存在的版本，撤销删除。" : "；本地保留原文件名，远端自动另存副本，两份都会同步。" : choice === "combine" ? "；本地全文在前，远端全文在后，可能包含重复内容，不会自动去重。" : (choice === "local" && detail.localDeleted) || (choice === "remote" && detail.remoteDeleted) ? "；同步后两端都会删除此文件。" : "；此版本将用于两端。"}</p>` : ""}
-            ${detail.options.length === 2 ? '<p>任务/项目按整文件选择；有关联的数据建议选择同一端，不逐条自动合并。</p>' : ""}
-            <div class="ws-settings-actions"><button type="button" data-module-action="github-compare" data-id="${attr(file)}" aria-expanded="${comparison?.path === file}" ${disabled}>${comparison?.path === file ? "收起内容对照" : "查看双方内容"}</button></div>
-            ${comparison?.path === file ? `<div class="github-comparison">${side("本地", comparison.local)}${side("远端", comparison.remote)}</div>` : ""}
+            <div class="ws-settings-actions" role="group" aria-label="${attr(label)} 的处理方式">${detail.options.map((strategy) => `<button type="button" data-module-action="github-conflict-${strategy}" data-id="${attr(key)}" aria-pressed="${choice === strategy}" ${disabled}>${strategy === "local" && detail.localDeleted ? "采用本地删除" : strategy === "remote" && detail.remoteDeleted ? "采用远端删除" : strategyLabels[strategy]}</button>`).join("")}</div>
+            ${choice ? `<p class="github-choice">已选择：${esc(strategyLabels[choice])}${choice === "both" ? detail.localDeleted || detail.remoteDeleted ? "；保留仍存在的版本，撤销删除。" : "；本地保留原文件名，远端自动另存副本，两份都会同步。" : choice === "combine" ? "；本地全文在前，远端全文在后，可能包含重复内容，不会自动去重。" : (choice === "local" && detail.localDeleted) || (choice === "remote" && detail.remoteDeleted) ? `；同步后两端都会删除此${taskId ? "任务" : "文件"}。` : "；此版本将用于两端。"}</p>` : ""}
+            ${!taskId && file === "Journal/task-module.json" ? "<p>此任务文件无法安全地按 ID 合并，请查看双方内容后选择保留的版本。</p>" : ""}
+            <div class="ws-settings-actions"><button type="button" data-module-action="github-compare" data-id="${attr(key)}" aria-expanded="${expanded}" ${disabled}>${expanded ? "收起内容对照" : taskId ? "查看双方改动" : "查看双方内容"}</button></div>
+            ${expanded ? `<div class="github-comparison">${side("本地", comparison.local, taskId)}${side("远端", comparison.remote, taskId)}</div>` : ""}
           </article>`;
         }).join("")}
         <div class="ws-settings-actions github-resolve-bar"><button class="module-primary" type="button" data-module-action="github-resolve" ${busy || remaining ? "disabled" : ""}>预览解决结果</button><span>${remaining ? `还有 ${remaining} 项待选择` : "已全部选择，下一步确认变更"}</span></div>
@@ -178,11 +204,11 @@
           </section>
           <section class="github-step" data-github-sync-step>
             <h3><span class="github-step-number">3</span> 手动同步笔记、任务与项目</h3>
-            <p class="ws-settings-desc" data-github-sync-hint>${!auth.connected ? "请先完成第 1 步：连接 GitHub。" : !sync.binding ? "尚未绑定笔记库：请回到第 2 步，点击「确认选择并进入同步」。" : !preview ? "笔记库已绑定。先点击「预览同步差异」，查看变更后才可确认同步。" : preview.conflicts?.length ? "在下方为冲突文件选择处理方式，再点击「预览解决结果」。" : "预览已就绪，可以确认手动同步。"}</p>
+            <p class="ws-settings-desc" data-github-sync-hint>${!auth.connected ? "请先完成第 1 步：连接 GitHub。" : !sync.binding ? "尚未绑定笔记库：请回到第 2 步，点击「确认选择并进入同步」。" : !preview ? "笔记库已绑定。先点击「预览同步差异」，查看变更后才可确认同步。" : preview.conflicts?.length ? "在下方为冲突项选择处理方式，再点击「预览解决结果」。" : "预览已就绪，可以确认手动同步。"}</p>
             <p class="ws-settings-desc">本地笔记库：<span class="github-path">${esc(state.root || "读取中…")}</span></p>
             <div class="ws-settings-actions"><button type="button" data-module-action="github-preview" ${busy || !auth.connected || !sync.binding ? "disabled" : ""}>预览同步差异</button><button class="module-primary" type="button" data-module-action="github-sync" ${busy || !auth.connected || !preview || preview.conflicts?.length ? "disabled" : ""}>确认并手动同步</button><button type="button" data-module-action="github-backup" ${disabled}>备份 / 冲突目录</button></div>
             <p class="ws-settings-desc">最近成功同步：${esc(sync.lastSync ? new Date(sync.lastSync).toLocaleString() : "尚无")}${sync.pending ? " · 检测到未完成同步，请重新预览以恢复" : ""}</p>
-            ${preview ? `<div class="github-preview">${!preview.uploads?.length && !preview.downloads?.length && !preview.deletions?.length && !preview.conflicts?.length ? "本地与远端内容一致。" : ""}${renderList("上传", preview.uploads)}${renderList("下载", preview.downloads)}${renderList("删除", preview.deletions)}${renderConflicts()}${preview.resolutions?.length ? `<section><h4>冲突解决方案 · 尚未写入</h4><ul>${preview.resolutions.map((item) => `<li>${esc(item.path)}：${esc(strategyLabels[item.strategy])}${item.copyPath ? `；远端另存为 ${esc(item.copyPath)}` : ""}</li>`).join("")}</ul><p>确认上方变更后点击「确认并手动同步」。如需更改选择，点击「预览同步差异」重新选择。</p></section>` : ""}</div>` : ""}
+            ${preview ? `<div class="github-preview">${!preview.uploads?.length && !preview.downloads?.length && !preview.deletions?.length && !preview.conflicts?.length ? "本地与远端内容一致。" : ""}${preview.taskMerge?.automatic ? `<p>可自动合并 ${preview.taskMerge.automatic} 项任务变更。</p>` : ""}${renderList("上传", preview.uploads)}${renderList("下载", preview.downloads)}${renderList("删除", preview.deletions)}${renderConflicts()}${preview.resolutions?.length ? `<section><h4>冲突解决方案 · 尚未写入</h4><ul>${preview.resolutions.map((item) => `<li>${esc(item.taskId ? "任务 · " + item.title : item.path)}：${esc(strategyLabels[item.strategy])}${item.copyPath ? `；远端另存为 ${esc(item.copyPath)}` : ""}</li>`).join("")}</ul><p>确认上方变更后点击「确认并手动同步」。如需更改选择，点击「预览同步差异」重新选择。</p></section>` : ""}</div>` : ""}
           </section>
         </div>
         ${busy ? '<p role="status">正在处理，请稍候…</p>' : ""}
@@ -196,7 +222,7 @@
           <button type="button" data-module-action="github-refresh" ${disabled}>刷新连接状态</button>
           <p class="ws-settings-desc">可在笔记页左侧切换本地笔记库；每个库单独绑定。不支持更换某个库已绑定的仓库或分支。</p>
         </details>
-        <details><summary>同步范围与隐私说明</summary><p class="ws-settings-desc">同步 .md、.png、.jpg、.jpeg、.gif、.webp，以及任务数据 Journal/task-module.json 和项目数据 Journal/zentask-projects.json。每文件 ≤10 MiB，最多 5000 个文件 / 200 MiB。其他 JSON、应用设置、API Key 和隐藏目录不上传；符号链接会阻止同步。</p><p class="ws-settings-desc">任务和项目按整个数据文件判断冲突；两台设备同时修改同一数据文件时会停止同步、保留双方副本，不逐条自动合并。</p><p class="ws-settings-desc">私有仓库不是端到端加密；删除的内容仍可能留在 Git 历史中。请检查截图隐私。断开连接不删除任何笔记。</p></details>
+        <details><summary>同步范围与隐私说明</summary><p class="ws-settings-desc">同步 .md、.png、.jpg、.jpeg、.gif、.webp，以及任务数据 Journal/task-module.json 和项目数据 Journal/zentask-projects.json。每文件 ≤10 MiB，最多 5000 个文件 / 200 MiB。其他 JSON、应用设置、API Key 和隐藏目录不上传；符号链接会阻止同步。</p><p class="ws-settings-desc">不同任务的修改按任务 ID 自动合并。同一任务两端都有改动时可逐项选择版本；项目数据冲突按文件选择。</p><p class="ws-settings-desc">私有仓库不是端到端加密；删除的内容仍可能留在 Git 历史中。请检查截图隐私。断开连接不删除任何笔记。</p></details>
       </section>`;
     }
     async function handleAction(action, id, { background = false } = {}) {
@@ -206,9 +232,8 @@
       if (!quickBusy && ["github-preview", "github-sync"].includes(action)) needsAttention = false;
       if (action.startsWith("github-conflict-") || action.startsWith("github-conflicts-")) {
         const strategy = action.split("-").at(-1);
-        const files = action.startsWith("github-conflicts-") ? preview?.conflicts || [] : [id];
-        for (const file of files) {
-          if (preview?.conflicts?.includes(file) && conflictDetail(file).options.includes(strategy)) choices.set(file, strategy);
+        for (const row of conflictRows()) {
+          if ((action.startsWith("github-conflicts-") || row.key === id) && row.options.includes(strategy)) choices.set(row.key, strategy);
         }
         error = ""; message = ""; update();
         const buttons = document.querySelector(".ws-github-sync")?.querySelectorAll("[data-module-action]") || [];
@@ -263,13 +288,23 @@
         }
         if (action === "github-preview") { setPreview(null); result = await api.githubSync.preview(); if (result.success) setPreview(result); }
         if (action === "github-compare") {
-          if (comparison?.path === id) { comparison = null; result = { success: true }; }
-          else { result = await api.githubSync.inspectConflict({ previewId: preview?.id, path: id }); if (result.success) comparison = result; }
+          if (comparison?.key === id) { comparison = null; result = { success: true }; }
+          else {
+            const row = conflictRows().find(item => item.key === id);
+            if (!row) throw new Error("预览已失效，请重新预览差异。");
+            result = await api.githubSync.inspectConflict({ previewId: preview.id, path: row.path, ...(row.taskId ? { taskId: row.taskId } : {}) });
+            if (result.success) comparison = { ...result, key: id };
+          }
         }
         if (action === "github-resolve") {
-          if (!preview?.conflicts?.length || preview.conflicts.some((file) => !choices.has(file))) throw new Error("请为每个冲突文件选择处理方式。");
-          result = await api.githubSync.resolveConflicts({ previewId: preview.id,
-            resolutions: preview.conflicts.map((file) => ({ path: file, strategy: choices.get(file) })) });
+          const rows = conflictRows();
+          if (!rows.length || rows.some(row => !choices.has(row.key))) throw new Error("请为每个冲突项选择处理方式。");
+          const resolutions = preview.conflicts.map(file => {
+            if (!conflictDetail(file).tasks) return { path: file, strategy: choices.get(file) };
+            return { path: file, strategy: "tasks", tasks: rows.filter(row => row.path === file)
+              .map(row => ({ id: row.taskId, strategy: choices.get(row.key) })) };
+          });
+          result = await api.githubSync.resolveConflicts({ previewId: preview.id, resolutions });
           if (result.success) setPreview(result);
         }
         if (action === "github-sync") { result = await api.githubSync.sync({ previewId: preview?.id, ...(background ? { background: true } : {}) }); if (!result.cancelled) preview = null; }
@@ -315,7 +350,7 @@
         await handleAction('github-preview');
         if (error || !preview || preview.conflicts?.length) {
           needsAttention = true;
-          if (!error) error = '有笔记冲突，请点击同步图标查看。';
+          if (!error) error = '有同步冲突，请点击同步图标查看。';
           return { needsAttention: true };
         }
         await handleAction('github-sync', null, { background: true });

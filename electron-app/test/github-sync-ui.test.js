@@ -154,7 +154,7 @@ test("task and project sync preview labels exact data paths and preserves confli
   assert.match(html, /<li>项目数据 · Journal\/zentask-projects\.json（远端删除）<\/li>/);
   assert.match(html, /<li>notes\/task-module\.json\.md<\/li>/);
   assert.match(html, /data-module-action="github-sync" disabled/);
-  assert.match(html, /不逐条自动合并/);
+  assert.match(html, /同一任务两端都有改动时可逐项选择版本/);
   assert.match(html, /其他 JSON、应用设置、API Key 和隐藏目录不上传/);
 });
 
@@ -232,4 +232,33 @@ test("click choices require every conflict, compare safely, preview without writ
   assert.match(ui.render(), /还剩 0 \/ 2/); assert.match(ui.render(), /两端都会删除此文件/);
   await ui.handleAction("github-conflicts-remote");
   assert.match(ui.render(), /还剩 0 \/ 2/);
+});
+
+test("task rows compare individual changes and submit independent choices", async () => {
+  const path = "Journal/task-module.json", requests = [];
+  const { ui } = setup({ githubSync: {
+    status: async () => ({ success: true, auth: { connected: true }, sync: { binding: { owner: "o", repo: "r" } } }),
+    preview: async () => ({ success: true, id: "tasks", conflicts: [path], taskMerge: { automatic: 2 },
+      conflictDetails: [{ path, options: ["tasks"], tasks: [
+        { id: "x", title: "核对<合同>" }, { id: "y", title: "发报价", remoteDeleted: true },
+      ] }] }),
+    inspectConflict: async input => { requests.push(input); return { success: true, path, taskId: input.taskId,
+      local: { text: "截止日期：周五" }, remote: { text: "截止日期：周六" } }; },
+    resolveConflicts: async input => { requests.push(input); return { success: true, conflicts: [], id: "resolved",
+      resolutions: [{ path, taskId: "x", title: "核对合同", strategy: "local" }, { path, taskId: "y", title: "发报价", strategy: "remote" }] }; },
+  } });
+  await ui.load(); await ui.handleAction("github-preview");
+  assert.match(ui.render(), /可自动合并 2 项任务变更/);
+  assert.match(ui.render(), /任务 · 核对&lt;合同>/);
+  await ui.handleAction("github-compare", "task:0");
+  assert.match(ui.render(), /截止日期：周五/);
+  assert.match(ui.render(), /截止日期：周六/);
+  assert.equal(JSON.stringify(requests[0]), JSON.stringify({ previewId: "tasks", path, taskId: "x" }));
+  await ui.handleAction("github-conflicts-local");
+  await ui.handleAction("github-conflict-remote", "task:1");
+  await ui.handleAction("github-resolve");
+  assert.equal(JSON.stringify(requests[1]), JSON.stringify({ previewId: "tasks", resolutions: [
+    { path, strategy: "tasks", tasks: [{ id: "x", strategy: "local" }, { id: "y", strategy: "remote" }] },
+  ] }));
+  assert.match(ui.render(), /任务 · 发报价：采用远端/);
 });

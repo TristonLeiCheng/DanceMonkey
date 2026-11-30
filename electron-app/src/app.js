@@ -145,11 +145,6 @@
       }
     }
 
-    function saveLinks(list) {
-      localStorage.setItem(linkKey, JSON.stringify(list));
-      return list;
-    }
-
     return {
       platform: navigator.platform.toLowerCase().includes("mac") ? "darwin" : "win32",
       getState: async () => state,
@@ -212,34 +207,7 @@
         applyProxy: async () => ({ success: false, error: "浏览器预览无法写入系统代理" }),
       },
       zenTask: window.DMZenModel.previewApi(loadZen, saveZen),
-      quickAccess: {
-        list: async () => loadLinks(),
-        add: async (input) => {
-          const links = loadLinks();
-          links.push({
-            id: `custom-${links.length}`,
-            ...input,
-            clickCount: 0,
-            lastClicked: null,
-            pinned: false,
-            detected: false,
-          });
-          return saveLinks(links.map((item, index) => ({ ...item, id: item.detected ? item.id : `custom-${index}` })));
-        },
-        update: async (id, input) => {
-          const links = loadLinks().map((item) => (item.id === id ? { ...item, ...input } : item));
-          return saveLinks(links);
-        },
-        remove: async (id) => saveLinks(loadLinks().filter((item) => item.id !== id)),
-        togglePin: async (id) =>
-          saveLinks(loadLinks().map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item))),
-        open: async (id) => {
-          const links = loadLinks();
-          const item = links.find((entry) => entry.id === id);
-          if (item && /^https?:/i.test(item.path)) window.open(item.path, "_blank");
-          return links;
-        },
-      },
+      ...window.DMBookmarks.browserApi(localStorage, loadLinks),
     };
   }
 
@@ -341,7 +309,7 @@
         zenError = "";
         quickLinks = await api.quickAccess.list();
       } catch (error) {
-        zenError = error?.message || "无法加载快速访问";
+        zenError = error?.message || "无法加载书签";
       }
       render();
     }
@@ -719,12 +687,12 @@
       return `<div class="sheet links-sheet">
         <div class="sheet-head">
           <button class="icon-btn" data-act="close-sheet" title="返回">${icons.back}</button>
-          <strong>快速访问</strong>
+          <strong>书签</strong>
         </div>
         ${zenError ? `<div class="zen-error">${escapeHtml(zenError)}</div>` : ""}
         <div class="sheet-list">${rows || '<div class="empty">暂无快捷入口</div>'}</div>
         <div class="zen-actions">
-          <button class="add-btn" data-act="open-workspace" data-section="links">完整快速访问</button>
+          <button class="add-btn" data-act="open-workspace" data-section="links">全部书签</button>
           <button class="add-btn" data-act="open-workspace" data-section="sync">文件同步</button>
         </div>
       </div>`;
@@ -898,7 +866,7 @@
               <div class="quick-menu-items" aria-label="更多操作">
                 <button data-act="open-workspace" data-section="${tab === 'ai' ? 'ai' : tab === 'todos' ? 'tasks' : 'notes'}">${icons.expand}打开完整${tab === 'ai' ? ' AI 问答' : tab === 'todos' ? '任务' : '笔记'}</button>
                 <button data-act="open-books" aria-label="笔记本">${icons.books}笔记本</button>
-                <button data-act="open-links" aria-label="快速访问">${icons.link}快速访问</button>
+                <button data-act="open-links" aria-label="书签">${icons.link}书签</button>
                 <button data-act="open-workspace" data-section="settings" aria-label="软件设置">${icons.settings}软件设置</button>
                 <button data-act="theme" aria-label="切换主题">${state.theme === 'dark' ? icons.sun : icons.moon}切换为${state.theme === 'dark' ? '浅色' : '深色'}</button>
                 ${isElectron ? `<button class="quit" data-act="quit" aria-label="退出软件">${icons.power}退出软件</button>` : ''}

@@ -1,8 +1,38 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { assertTaskReferences } = require("../electron/task-sync-data");
+const { assertTaskReferences, planTaskMerge, finishTaskMerge } = require("../electron/task-sync-data");
 
 const state = (tasks = [], projects = []) => ({ tasks, projects });
+const bytes = value => Buffer.from(JSON.stringify(value));
+
+test("task merges preserve legacy metadata, independent deletions and another device's ordering", () => {
+  const a = { id: "a", Extra: { list: [3] } }, b = { id: "b" }, c = { id: "c" }, d = { id: "d" };
+  const pack = (items, version = 1) => bytes({ items, schemaVersion: version, custom: ["legacy"] });
+  const plan = planTaskMerge(pack([a, b, c, d]), pack([{ ...a, title: "edited" }, b, c, d], 2), pack([b, a, d]));
+  assert.equal(plan.conflicts.size, 0);
+  assert.deepEqual(JSON.parse(finishTaskMerge(plan)), { items: [b, { ...a, title: "edited" }, d], schemaVersion: 2, custom: ["legacy"] });
+});
+
+test("ambiguous IDs, envelope metadata and incompatible task orders require a file decision", () => {
+  const data = bytes([{ Id: "a" }, { Id: "b" }, { Id: "c" }]);
+  for (const ambiguous of [[{ Title: "无 ID" }], [{ Id: "a" }, { id: "a" }], [{ Id: "a", id: "b" }]]) {
+    assert.equal(planTaskMerge(data, bytes(ambiguous), data), null);
+    assert.equal(planTaskMerge(bytes(ambiguous), data, data), null);
+  }
+  const envelope = version => bytes({ Items: [], SchemaVersion: version });
+  assert.equal(planTaskMerge(data, Buffer.from('[{"Id":"a","externalId":9007199254740993}]'), data), null);
+  assert.equal(planTaskMerge(envelope(1), envelope(2), envelope(3)), null);
+  assert.equal(planTaskMerge(data, bytes([{ Id: "b" }, { Id: "a" }, { Id: "c" }]), bytes([{ Id: "c" }, { Id: "a" }, { Id: "b" }])), null);
+});
+
+test("identical concurrent edits and deletions need no choice, while a same-ID addition needs one", () => {
+  const a = { id: "a", title: "existing" }, b = { id: "b" };
+  const base = bytes([a, b]), first = { ...a, title: "same change" }, added = { id: "c", title: "new" };
+  const remote = bytes([first, added]);
+  const plan = planTaskMerge(base, bytes([first, { ...added, title: "other" }]), remote);
+  assert.deepEqual([...plan.conflicts.keys()], ["c"]);
+  assert.deepEqual(finishTaskMerge(plan, [{ id: "c", strategy: "remote" }]), remote);
+});
 
 test("rejects a new task combined with deletion of its project without changing input", () => {
   const input = {

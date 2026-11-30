@@ -3,6 +3,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
+const { createHash } = require("node:crypto");
+const { createBookmarksStore } = require("./bookmarks-store");
+const bookmarkModel = require("../src/bookmarks-model");
 
 const execFileAsync = promisify(execFile);
 const DETECT_TTL_MS = 5 * 60 * 1000;
@@ -94,18 +97,11 @@ Get-PSDrive -PSProvider FileSystem |
 }
 
 function createQuickAccessService(configStore, electronShell, knownPaths) {
+  const defaults = loadDefaultLinks();
+  const bookmarks = createBookmarksStore(configStore, defaults);
   let cachedDetected = null;
   let cachedAt = 0;
   let detectPromise = null;
-
-  function ensureDefaults() {
-    const config = configStore.read();
-    const links = Array.isArray(config.quickLinks) ? config.quickLinks : [];
-    if (links.length > 0 || config.quickLinksSeeded) return;
-    const defaults = loadDefaultLinks();
-    if (!defaults.length) return;
-    configStore.write({ quickLinks: defaults, quickLinksSeeded: true });
-  }
 
   function buildFastDetected() {
     const candidates = [];
@@ -151,8 +147,8 @@ function createQuickAccessService(configStore, electronShell, knownPaths) {
         seen.add(key);
         return true;
       })
-      .map(([name, target, category], index) => ({
-        id: `detected-${index}`,
+      .map(([name, target, category]) => ({
+        id: `detected-${createHash("sha256").update(target).digest("hex").slice(0, 20)}`,
         name,
         path: target,
         category,
@@ -231,113 +227,63 @@ function createQuickAccessService(configStore, electronShell, knownPaths) {
     return cachedDetected;
   }
 
-  function customEntries() {
-    ensureDefaults();
-    const links = configStore.read().quickLinks || [];
-    return links.map((item, index) => ({
-      id: `custom-${index}`,
-      name: item.name || "",
-      path: item.path || "",
-      category: item.category || "local",
-      description: item.description || "",
-      group: item.group || "",
-      clickCount: Number(item.clickCount) || 0,
-      lastClicked: item.lastClicked || null,
-      pinned: Boolean(item.pinned),
-      detected: false,
-    }));
-  }
-
   function list() {
-    return [...detectedEntries(), ...customEntries()];
+    return [...detectedEntries(), ...bookmarkModel.entries(bookmarks.load())];
   }
 
-  function parseIndex(id) {
-    const match = /^custom-(\d+)$/.exec(String(id));
-    if (!match) throw new Error("系统检测的快捷入口不能修改");
-    return Number(match[1]);
-  }
-
-  function findEntry(id) {
-    return list().find((item) => item.id === id);
+  function legacyValues(input) {
+    const state = bookmarks.load();
+    const kind = /^https?:\/\//i.test(input.path || "") ? 'web' : 'folder';
+    return { ...input, typeId: input.typeId || state.types.find(type => !type.deletedAt && type.builtin && type.kind === kind).id };
   }
 
   function add(input) {
-    const name = String(input.name || "").trim();
-    const target = String(input.path || "").trim();
-    if (!name || !target) throw new Error("名称和路径不能为空");
-    const config = configStore.read();
-    const links = Array.isArray(config.quickLinks) ? [...config.quickLinks] : [];
-    links.push({
-      name,
-      path: target,
-      category: input.category || "local",
-      description: String(input.description || "").trim(),
-      group: String(input.group || "").trim(),
-      clickCount: 0,
-      lastClicked: null,
-      pinned: false,
-    });
-    configStore.write({ quickLinks: links, quickLinksSeeded: true });
+    bookmarks.change({ action: 'save-bookmark', values: legacyValues(input) });
     return list();
   }
 
   function update(id, input) {
-    const index = parseIndex(id);
-    const config = configStore.read();
-    const links = [...(config.quickLinks || [])];
-    if (!links[index]) throw new Error("快捷入口不存在");
-    links[index] = {
-      ...links[index],
-      name: String(input.name || "").trim(),
-      path: String(input.path || "").trim(),
-      category: input.category || "local",
-      description: String(input.description || "").trim(),
-      group: String(input.group || "").trim(),
-    };
-    configStore.write({ quickLinks: links });
+    bookmarks.change({ action: 'save-bookmark', id, values: input.path === undefined ? input : legacyValues(input) });
     return list();
   }
 
   function remove(id) {
-    const index = parseIndex(id);
-    const config = configStore.read();
-    const links = [...(config.quickLinks || [])];
-    links.splice(index, 1);
-    configStore.write({ quickLinks: links });
+    bookmarks.change({ action: 'delete', id });
     return list();
   }
 
   function togglePin(id) {
-    const index = parseIndex(id);
-    const config = configStore.read();
-    const links = [...(config.quickLinks || [])];
-    if (!links[index]) throw new Error("快捷入口不存在");
-    links[index] = { ...links[index], pinned: !links[index].pinned };
-    configStore.write({ quickLinks: links });
+    bookmarks.change({ action: 'pin', id });
     return list();
   }
 
   async function open(id) {
-    const entry = findEntry(id);
-    if (!entry) throw new Error("快捷入口不存在");
+    const entry = list().find(item => item.id === id);
+    if (!entry) throw new Error("书签不存在或已归档");
+    if (!entry.path) throw new Error("这个书签尚未关联本机路径，请编辑书签并选择此设备上的文件或文件夹");
     if (/^https?:\/\//i.test(entry.path)) await electronShell.openExternal(entry.path);
     else {
       const error = await electronShell.openPath(entry.path);
       if (error) throw new Error(error);
     }
-    if (!entry.detected) {
-      const index = parseIndex(id);
-      const config = configStore.read();
-      const links = [...(config.quickLinks || [])];
-      links[index] = {
-        ...links[index],
-        clickCount: (Number(links[index].clickCount) || 0) + 1,
-        lastClicked: new Date().toISOString(),
-      };
-      configStore.write({ quickLinks: links });
+    if (!entry.detected && bookmarks.load().bookmarks.some(item => item.id === id && !item.deletedAt)) {
+      bookmarks.change({ action: 'visit', id });
     }
     return list();
+  }
+
+  function loadBookmarks() {
+    return { ...bookmarks.load(), detected: detectedEntries() };
+  }
+
+  function changeBookmarks(command) {
+    bookmarks.change(command);
+    return loadBookmarks();
+  }
+
+  function undoBookmarks(revision) {
+    bookmarks.undo(revision);
+    return loadBookmarks();
   }
 
   async function refresh() {
@@ -353,7 +299,7 @@ function createQuickAccessService(configStore, electronShell, knownPaths) {
     void scheduleBackgroundDetect(true);
   }, 1500).unref?.();
 
-  return { list, add, update, remove, togglePin, open, refresh };
+  return { list, add, update, remove, togglePin, open, refresh, loadBookmarks, changeBookmarks, undoBookmarks, bookmarksStore: bookmarks };
 }
 
 module.exports = { createQuickAccessService };

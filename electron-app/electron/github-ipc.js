@@ -184,7 +184,7 @@ function registerGitHubSync({ app, ipcMain, safeStorage, shell, clipboard, dialo
         type: "warning",
         title: "确认 GitHub 笔记同步",
         message: `同步到 ${binding.owner}/${binding.repo} · ${binding.branch}？`,
-        detail: `本地目录：${root}\n上传 ${preview.uploads?.length || 0} 项，下载 ${preview.downloads?.length || 0} 项，删除 ${preview.deletions?.length || 0} 项。\n${preview.resolutions?.length ? `按已选方式处理 ${preview.resolutions.length} 个冲突，双方原始副本已备份。\n` : ""}笔记、图片、任务和项目数据会上传至 GitHub，删除的内容仍可能保留在 Git 历史中。仅同步 Journal/task-module.json 和 Journal/zentask-projects.json 两个业务 JSON；应用配置、API Key 和其他 JSON 不会上传。\n任务和项目按整个文件处理冲突，不自动合并记录。操作前会保留本地备份；这不是端到端加密。`,
+        detail: `本地目录：${root}\n上传 ${preview.uploads?.length || 0} 项，下载 ${preview.downloads?.length || 0} 项，删除 ${preview.deletions?.length || 0} 项。\n${preview.resolutions?.length ? `按已选方式处理 ${preview.resolutions.length} 个冲突，双方原始副本已备份。\n` : ""}笔记、图片、任务和项目数据会上传至 GitHub，删除的内容仍可能保留在 Git 历史中。仅同步 Journal/task-module.json 和 Journal/zentask-projects.json 两个业务 JSON；应用配置、API Key 和其他 JSON 不会上传。\n不同任务按 ID 自动合并，同一任务可逐项选择版本；项目数据冲突按文件处理。操作前会保留本地备份；这不是端到端加密。`,
         buttons: ["取消", "确认同步"], defaultId: 0, cancelId: 0, noLink: true,
       });
       if (result.response !== 1) return { cancelled: true };
@@ -212,6 +212,10 @@ function registerGitHubSync({ app, ipcMain, safeStorage, shell, clipboard, dialo
     },
     resume() { shuttingDown = false; shutdownController = new AbortController(); },
     trusted,
+    authStatus: () => auth.status(),
+    // Main-process services share credentials and the identity lock. Tokens are
+    // never exposed through IPC or written into the bookmark synchronization state.
+    runWithAuth: operation => exclusive(async () => { auth.cancel(); return operation(auth); }),
     runLocalOperation: (operation) => withEditors(() => {
       preview = null;
       return operation();

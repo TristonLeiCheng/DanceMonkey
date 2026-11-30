@@ -34,6 +34,7 @@
     let taskFilter = "open";
     let linkFilter = "all";
     let linkSort = "pinned";
+    let linkNotice = "";
     let modal = null;
     let modalSaving = false;
     let error = "";
@@ -113,6 +114,15 @@
       },
     });
 
+    const bookmarksUI = api.bookmarks && window.DMBookmarksUI?.create(api, {
+      esc, attr, rerender,
+      openSyncSettings: async setSection => { settingsTab = 'sync'; await githubUI?.load(); setSection('settings'); rerender(); },
+      createSync: async (id, setSection) => {
+        links = await api.quickAccess.list();
+        await handleAction("create-sync-from-link", id, setSection);
+      },
+    });
+
     const AI_PROMPTS = [
       ["梳理要点", "请用条目总结下面内容的核心结论与待办：\n\n", "从长篇内容中，找到真正重要的事", "outline"],
       ["拆解计划", "请把下面目标拆成可执行任务，标注优先级与依赖：\n\n", "让一个目标，变成清楚的下一步", "plan"],
@@ -169,6 +179,7 @@
     }
 
     async function loadLinks() {
+      if (bookmarksUI) { await bookmarksUI.load(); return; }
       links = await api.quickAccess.list();
     }
 
@@ -313,18 +324,7 @@
     }
 
     function filteredLinks() {
-      const text = query.trim().toLowerCase();
-      return links
-        .filter((link) => linkFilter === "all" || (linkFilter === "pinned" ? link.pinned : link.category === linkFilter))
-        .filter((link) => !text || `${link.name} ${link.path} ${link.description} ${link.group}`.toLowerCase().includes(text))
-        .sort((a, b) => {
-          if (linkSort === "clicks") return (b.clickCount || 0) - (a.clickCount || 0) || a.name.localeCompare(b.name, "zh-CN");
-          if (linkSort === "name") return a.name.localeCompare(b.name, "zh-CN");
-          if (linkSort === "recent") {
-            return String(b.lastClicked || "").localeCompare(String(a.lastClicked || "")) || a.name.localeCompare(b.name, "zh-CN");
-          }
-          return Number(b.pinned) - Number(a.pinned) || (b.clickCount || 0) - (a.clickCount || 0) || a.name.localeCompare(b.name, "zh-CN");
-        });
+      return window.DMQuickAccess.filterLinks(links, { query, filter: linkFilter, sort: linkSort });
     }
 
     function canSyncFromLink(link) {
@@ -332,19 +332,27 @@
     }
 
     function renderQuickAccess() {
+      if (bookmarksUI) return bookmarksUI.render();
       const cards = filteredLinks()
         .map((link) => `<article class="quick-card">
-          <button class="quick-open" data-module-action="open-link" data-id="${attr(link.id)}">
-            <span class="quick-icon">${link.category === "web" ? "◎" : link.category === "sharepoint" ? "◇" : link.category === "onedrive" ? "☁" : link.category === "network" ? "⧉" : "▣"}</span>
-            <span><strong>${esc(link.name)}</strong><small>${esc(link.description || link.path)}</small></span>
+          <button type="button" class="quick-open" data-module-action="open-link" data-id="${attr(link.id)}" title="${attr(link.path)}" aria-label="打开 ${attr(link.name)}">
+            <span class="quick-main">
+              <span class="quick-icon" aria-hidden="true">${link.category === "web" ? "◎" : link.category === "sharepoint" ? "◇" : link.category === "onedrive" ? "☁" : link.category === "network" ? "⧉" : "▣"}</span>
+              <span class="quick-text"><strong>${esc(link.name)}</strong><small title="${attr(window.DMQuickAccess.subtitle(link))}">${esc(window.DMQuickAccess.subtitle(link))}</small></span>
+            </span>
+            <span class="quick-meta">${link.detected ? "系统探测 · " : ""}${link.clickCount ? `${link.clickCount} 次 · ` : ""}${esc(link.group || ({ local: "本地", network: "网络", onedrive: "OneDrive", sharepoint: "SharePoint", web: "网页" }[link.category] || ""))}</span>
           </button>
-          <div class="quick-meta">${link.pinned ? "已置顶 · " : ""}${link.detected ? "系统探测 · " : ""}${link.clickCount ? `${link.clickCount} 次 · ` : ""}${esc(link.group || link.category)}</div>
-          <div class="module-row-actions visible">
-            ${link.detected ? "" : `<button data-module-action="pin-link" data-id="${attr(link.id)}">${link.pinned ? "取消置顶" : "置顶"}</button>
-            <button data-module-action="edit-link" data-id="${attr(link.id)}">编辑</button>
-            <button class="danger" data-module-action="delete-link" data-id="${attr(link.id)}">删除</button>`}
-            ${canSyncFromLink(link) ? `<button data-module-action="create-sync-from-link" data-id="${attr(link.id)}">创建同步</button>` : ""}
-          </div>
+          ${link.detected ? "" : `<button type="button" class="quick-pin" data-module-action="pin-link" data-id="${attr(link.id)}" aria-pressed="${Boolean(link.pinned)}" aria-label="${link.pinned ? "取消置顶" : "置顶"} ${attr(link.name)}">${link.pinned ? "已置顶" : "置顶"}</button>`}
+          <details class="quick-more">
+            <summary aria-label="${attr(link.name)}的更多操作">更多</summary>
+            <div class="quick-menu">
+              <label>完整地址<textarea readonly rows="3" aria-label="${attr(link.name)}的完整地址">${esc(link.path)}</textarea></label>
+              <button type="button" data-module-action="copy-link" data-id="${attr(link.id)}">复制地址</button>
+              ${link.detected ? "" : `<button type="button" data-module-action="edit-link" data-id="${attr(link.id)}">编辑</button>
+              <button type="button" class="danger" data-module-action="delete-link" data-id="${attr(link.id)}">删除</button>`}
+              ${canSyncFromLink(link) ? `<button type="button" data-module-action="create-sync-from-link" data-id="${attr(link.id)}">创建同步</button>` : ""}
+            </div>
+          </details>
         </article>`)
         .join("");
       return `<section class="module-page">
@@ -356,7 +364,7 @@
           </div>
         </div>
         <div class="module-toolbar">
-          <input class="module-search" value="${attr(query)}" placeholder="搜索名称、路径或分组" />
+          <input class="module-search" value="${attr(query)}" placeholder="搜索名称、用途或分组，如报销、订餐" aria-label="搜索快捷入口" />
           <div class="module-segments">
             ${[["all", "全部"], ["pinned", "置顶"], ["local", "本地"], ["onedrive", "OneDrive"], ["network", "网络"], ["sharepoint", "SharePoint"], ["web", "网页"]].map(([key, label]) => `<button class="${linkFilter === key ? "active" : ""}" data-module-action="link-filter" data-value="${key}">${label}</button>`).join("")}
           </div>
@@ -364,7 +372,8 @@
             ${[["pinned", "常用"], ["clicks", "点击"], ["recent", "最近"], ["name", "名称"]].map(([key, label]) => `<button class="${linkSort === key ? "active" : ""}" data-module-action="link-sort" data-value="${key}">${label}</button>`).join("")}
           </div>
         </div>
-        <div class="quick-grid">${cards || '<div class="module-empty">当前筛选下没有入口</div>'}</div>
+        <div class="quick-feedback" role="status" aria-live="polite">${esc(linkNotice)}</div>
+        <div class="quick-grid">${cards || `<div class="module-empty">没有找到匹配的入口，试试系统名称、用途或分组。${query || linkFilter !== "all" ? '<button type="button" data-module-action="clear-link-search">清除搜索与筛选</button>' : ''}</div>`}</div>
       </section>`;
     }
 
@@ -671,6 +680,8 @@
     }
 
     function renderModal() {
+      const bookmarkModal = bookmarksUI?.renderModal();
+      if (bookmarkModal) return bookmarkModal;
       if (!modal) return projectManager.renderModal();
       const draftItem = { ...(modal.item || {}) };
       for (const [key, val] of Object.entries(modal.draft || {})) {
@@ -754,12 +765,14 @@
           <label>分组<input name="group" value="${attr(item.group || "")}" /></label>
         </div>
         <label>说明<input name="description" value="${attr(item.description || "")}" /></label>
+        <label>搜索别名<input name="aliases" value="${attr(window.DMQuickAccess.normalizeAliases(item.aliases).join("，"))}" placeholder="例如：报销，差旅报销，费用报销" /><small>多个别名用逗号分隔</small></label>
         ${error ? `<div class="module-error">${esc(error)}</div>` : ""}
         <div class="module-modal-actions"><button type="button" data-module-action="close-modal">取消</button><button class="module-primary" type="button" data-module-action="save-modal">保存</button></div>
       </form></div>`;
     }
 
     function render(section) {
+      if (section !== 'links') bookmarksUI?.deactivate();
       if (section === "reminders") return remindersUI?.render() || '<div class="module-empty">提醒模块未加载。</div>';
       if (section !== "settings") githubUI?.pause();
       if (section === "personas") return personaManager?.render() || '<div class="module-empty">请在桌面版中使用人物分身。</div>';
@@ -1018,6 +1031,26 @@
         rerender();
         return true;
       }
+      if (action === "clear-link-search") {
+        query = "";
+        linkFilter = "all";
+        rerender();
+        document.querySelector(".module-search")?.focus();
+        return true;
+      }
+      if (action === "copy-link") {
+        const link = links.find((item) => item.id === id);
+        if (!link) return true;
+        try {
+          await navigator.clipboard.writeText(link.path);
+          linkNotice = `已复制 ${link.name} 的地址`;
+        } catch {
+          linkNotice = "复制失败，请选中完整地址后复制";
+        }
+        const feedback = document.querySelector(".quick-feedback");
+        if (feedback) feedback.textContent = linkNotice;
+        return true;
+      }
       if (action === "link-filter") {
         linkFilter = id;
         rerender();
@@ -1124,7 +1157,12 @@
         return true;
       }
       if (action === "open-link") {
-        links = await api.quickAccess.open(id);
+        try {
+          links = await api.quickAccess.open(id);
+          linkNotice = "";
+        } catch (cause) {
+          linkNotice = cause?.message || "打开失败，请检查入口地址";
+        }
         rerender();
         return true;
       }
@@ -1464,6 +1502,7 @@
     }
 
     function closeModal() {
+      if (bookmarksUI?.closeModal()) return true;
       if (modalSaving) return false;
       if (remindersUI?.closeModal()) return true;
       if (!modal && projectManager.closeModal()) return true;
@@ -1475,6 +1514,7 @@
     }
 
     async function handleClick(event, setSection) {
+      if (await bookmarksUI?.handleClick(event, setSection)) return true;
       if (event.target.classList.contains("module-modal-backdrop")) {
         return closeModal();
       }
@@ -1488,6 +1528,34 @@
     }
 
     function bindSearch(scope) {
+      bookmarksUI?.bind(scope);
+      const quickPage = scope.querySelector(".quick-grid")?.closest(".module-page");
+      if (quickPage) quickPage.onclick = (event) => {
+        const menu = quickPage.querySelector(".quick-more[open]");
+        if (menu && !menu.contains(event.target)) menu.open = false;
+      };
+      for (const menu of scope.querySelectorAll(".quick-more")) {
+        menu.ontoggle = () => {
+          if (!menu.open) return;
+          const panel = menu.querySelector(".quick-menu");
+          const viewport = (menu.closest(".bm-content") || menu.closest(".module-main")).getBoundingClientRect();
+          const anchor = menu.getBoundingClientRect();
+          const below = viewport.bottom - anchor.bottom - 12;
+          const above = anchor.top - viewport.top - 12;
+          const opensUp = below < panel.scrollHeight && above > below;
+          menu.classList.toggle("opens-up", opensUp);
+          panel.style.maxHeight = `${Math.max(80, Math.min(460, opensUp ? above : below))}px`;
+          panel.style.overflowY = "auto";
+        };
+        menu.onkeydown = (event) => {
+          if (event.key === "Escape" && menu.open) {
+            event.preventDefault();
+            event.stopPropagation();
+            menu.open = false;
+            menu.querySelector("summary").focus();
+          }
+        };
+      }
       remindersUI?.bind(scope);
       personaManager?.bind(scope);
       projectManager.bind(scope);
@@ -1520,6 +1588,7 @@
       if (search) {
         search.oninput = () => {
           query = search.value;
+          linkNotice = "";
           rerender();
           requestAnimationFrame(() => {
             const next = scope.querySelector(".module-search");

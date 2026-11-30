@@ -5,9 +5,14 @@
     "category": "sharepoint",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "查询同事联系方式",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "找人",
+      "电话",
+      "联系人"
+    ]
   },
   {
     "name": "CIMS UP跃",
@@ -25,9 +30,13 @@
     "category": "sharepoint",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "查看 IT 服务与使用指引",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "IT指南",
+      "电脑帮助"
+    ]
   },
   {
     "name": "会议室列表",
@@ -35,9 +44,14 @@
     "category": "sharepoint",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "查看会议室与会议服务信息",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "会议室",
+      "开会",
+      "会议服务"
+    ]
   },
   {
     "name": "班车",
@@ -45,9 +59,14 @@
     "category": "web",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "查看员工通勤班车信息",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "通勤",
+      "班车路线",
+      "上下班"
+    ]
   },
   {
     "name": "工会",
@@ -55,9 +74,12 @@
     "category": "web",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "查看工会服务与活动",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "工会活动"
+    ]
   },
   {
     "name": "访客管理系统",
@@ -65,9 +87,14 @@
     "category": "web",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "办理访客来访登记",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "访客预约",
+      "来访",
+      "客人登记"
+    ]
   },
   {
     "name": "工作餐系统",
@@ -75,9 +102,15 @@
     "category": "web",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "预订工作餐",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "订餐",
+      "午餐",
+      "吃饭",
+      "食堂"
+    ]
   },
   {
     "name": "非工作时间入厂&订餐申请",
@@ -85,9 +118,14 @@
     "category": "web",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "申请非工作时间入厂及用餐",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "加班订餐",
+      "加班餐",
+      "周末入厂"
+    ]
   },
   {
     "name": "门禁权限申请",
@@ -95,9 +133,14 @@
     "category": "web",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "申请门禁通行权限",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "门禁",
+      "进门",
+      "通行权限"
+    ]
   },
   {
     "name": "群发邮件组地址",
@@ -105,9 +148,14 @@
     "category": "sharepoint",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "查询邮件组与群发地址",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "邮件组",
+      "群发邮件",
+      "通讯组"
+    ]
   },
   {
     "name": "公租房排名公示",
@@ -115,9 +163,13 @@
     "category": "web",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "查看公租房申请排名",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "公租房",
+      "住房排名"
+    ]
   },
   {
     "name": "想法收集-持续改进数字化",
@@ -125,9 +177,13 @@
     "category": "sharepoint",
     "group": "公共服务",
     "pinned": false,
-    "description": "",
+    "description": "提交持续改进想法",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "提建议",
+      "改进想法"
+    ]
   },
   {
     "name": "拜耳内联网",
@@ -135,9 +191,13 @@
     "category": "web",
     "group": "拜耳中国",
     "pinned": false,
-    "description": "",
+    "description": "访问公司内部信息门户",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "内网",
+      "公司门户"
+    ]
   },
   {
     "name": "My Services",
@@ -155,9 +215,13 @@
     "category": "web",
     "group": "拜耳中国",
     "pinned": false,
-    "description": "",
+    "description": "查询公司组织架构",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "组织架构",
+      "部门查询"
+    ]
   },
   {
     "name": "微信内部企业号管理",
@@ -175,9 +239,14 @@
     "category": "web",
     "group": "拜耳中国",
     "pinned": false,
-    "description": "",
+    "description": "访问 IT 服务与支持门户",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "IT帮助",
+      "IT支持",
+      "电脑故障"
+    ]
   },
   {
     "name": "Your-Docs",
@@ -195,9 +264,13 @@
     "category": "web",
     "group": "拜耳中国",
     "pinned": false,
-    "description": "",
+    "description": "访问 IT 服务管理系统",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "ServiceNow",
+      "IT工单"
+    ]
   },
   {
     "name": "SmartDesk",
@@ -235,9 +308,15 @@
     "category": "web",
     "group": "拜耳中国",
     "pinned": false,
-    "description": "",
+    "description": "办理费用与差旅报销",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "报销",
+      "费用报销",
+      "差旅报销",
+      "报账"
+    ]
   },
   {
     "name": "携程商旅",
@@ -245,9 +324,14 @@
     "category": "web",
     "group": "拜耳中国",
     "pinned": false,
-    "description": "",
+    "description": "预订商旅出行",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "差旅预订",
+      "订机票",
+      "订酒店"
+    ]
   },
   {
     "name": "拜耳差旅门户",
@@ -255,9 +339,14 @@
     "category": "web",
     "group": "拜耳中国",
     "pinned": false,
-    "description": "",
+    "description": "查看公司差旅服务信息",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "差旅",
+      "出差",
+      "旅行服务"
+    ]
   },
   {
     "name": "eTrip",
@@ -275,9 +364,12 @@
     "category": "web",
     "group": "拜耳中国",
     "pinned": false,
-    "description": "",
+    "description": "访问员工激励服务",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "员工激励"
+    ]
   },
   {
     "name": "北京侨福办公室",
@@ -335,9 +427,13 @@
     "category": "web",
     "group": "其他链接",
     "pinned": false,
-    "description": "",
+    "description": "使用公司翻译工具",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "翻译",
+      "中英翻译"
+    ]
   },
   {
     "name": "大文件传输",
@@ -345,9 +441,14 @@
     "category": "web",
     "group": "其他链接",
     "pinned": false,
-    "description": "",
+    "description": "发送和共享大文件",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "传文件",
+      "文件传输",
+      "大附件"
+    ]
   },
   {
     "name": "Outlook网页版",
@@ -355,9 +456,14 @@
     "category": "web",
     "group": "其他链接",
     "pinned": false,
-    "description": "",
+    "description": "在浏览器中收发邮件",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "邮箱",
+      "邮件",
+      "收邮件"
+    ]
   },
   {
     "name": "无线密码",
@@ -365,9 +471,14 @@
     "category": "web",
     "group": "其他链接",
     "pinned": false,
-    "description": "",
+    "description": "查看无线网络账号服务",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "WiFi",
+      "无线网",
+      "无线网络"
+    ]
   },
   {
     "name": "Chat",
@@ -385,9 +496,13 @@
     "category": "web",
     "group": "其他链接",
     "pinned": true,
-    "description": "",
+    "description": "查询内部知识资料",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "知识",
+      "资料查询"
+    ]
   },
   {
     "name": "USB权限申请",
@@ -395,9 +510,14 @@
     "category": "web",
     "group": "其他链接",
     "pinned": false,
-    "description": "",
+    "description": "申请 USB 使用权限",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "U盘",
+      "优盘",
+      "USB申请"
+    ]
   },
   {
     "name": "SAP Password Reset Hub",
@@ -405,9 +525,14 @@
     "category": "web",
     "group": "其他链接",
     "pinned": false,
-    "description": "",
+    "description": "重置 SAP 密码",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "SAP密码",
+      "密码重置",
+      "SAP解锁"
+    ]
   },
   {
     "name": "特殊权限申请",
@@ -415,9 +540,13 @@
     "category": "web",
     "group": "其他链接",
     "pinned": false,
-    "description": "",
+    "description": "申请特殊访问权限",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "访问权限",
+      "特殊权限"
+    ]
   },
   {
     "name": "Delve",
@@ -505,9 +634,13 @@
     "category": "web",
     "group": "制造",
     "pinned": false,
-    "description": "",
+    "description": "访问库房管理首页",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "库房",
+      "仓储首页"
+    ]
   },
   {
     "name": "CIMS UP跃(制造)",
@@ -565,9 +698,14 @@
     "category": "web",
     "group": "质量",
     "pinned": false,
-    "description": "",
+    "description": "访问偏差管理系统",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "Dev@com",
+      "DevCom",
+      "偏差管理"
+    ]
   },
   {
     "name": "GMP eLearning",
@@ -575,9 +713,13 @@
     "category": "web",
     "group": "质量",
     "pinned": false,
-    "description": "",
+    "description": "学习 GMP 课程",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "GMP培训",
+      "在线学习"
+    ]
   },
   {
     "name": "Engineering Portal",
@@ -585,9 +727,13 @@
     "category": "sharepoint",
     "group": "工程",
     "pinned": false,
-    "description": "",
+    "description": "访问工程资料与服务门户",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "工程门户",
+      "工程资料"
+    ]
   },
   {
     "name": "行政",
@@ -605,9 +751,14 @@
     "category": "web",
     "group": "工程",
     "pinned": false,
-    "description": "",
+    "description": "访问工程项目管理系统",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "工程项目",
+      "项目管理",
+      "PMS"
+    ]
   },
   {
     "name": "设施综合看板",
@@ -615,9 +766,12 @@
     "category": "web",
     "group": "工程",
     "pinned": false,
-    "description": "",
+    "description": "查看设施综合信息",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "设施看板"
+    ]
   },
   {
     "name": "EDMS",
@@ -635,9 +789,13 @@
     "category": "web",
     "group": "工程",
     "pinned": false,
-    "description": "",
+    "description": "管理身份与访问权限",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "账号权限",
+      "IDNow"
+    ]
   },
   {
     "name": "User Info",
@@ -665,9 +823,13 @@
     "category": "web",
     "group": "物流",
     "pinned": false,
-    "description": "",
+    "description": "访问仓库管理系统",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "仓储",
+      "WMS"
+    ]
   },
   {
     "name": "仓库管理系统PDA",
@@ -675,9 +837,13 @@
     "category": "web",
     "group": "物流",
     "pinned": false,
-    "description": "",
+    "description": "访问仓库 PDA 操作入口",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "仓储PDA",
+      "WMS PDA"
+    ]
   },
   {
     "name": "Supply Chain KM",
@@ -685,9 +851,13 @@
     "category": "web",
     "group": "物流",
     "pinned": false,
-    "description": "",
+    "description": "查询供应链知识资料",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "供应链知识",
+      "供应链学习"
+    ]
   },
   {
     "name": "改善Kaizen",
@@ -755,9 +925,14 @@
     "category": "web",
     "group": "投资项目管理",
     "pinned": false,
-    "description": "",
+    "description": "查询公司规章制度",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "制度",
+      "政策查询",
+      "规章"
+    ]
   },
   {
     "name": "GRC 消防中断通知系统",
@@ -775,9 +950,12 @@
     "category": "web",
     "group": "投资项目管理",
     "pinned": false,
-    "description": "",
+    "description": "访问合同管理服务",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "合同"
+    ]
   },
   {
     "name": "北京市政务服务网",
@@ -795,9 +973,14 @@
     "category": "web",
     "group": "质量国家平台",
     "pinned": false,
-    "description": "",
+    "description": "访问偏差管理系统",
     "clickCount": 0,
-    "lastClicked": null
+    "lastClicked": null,
+    "aliases": [
+      "偏差(DevCom)",
+      "DevCom",
+      "偏差管理"
+    ]
   },
   {
     "name": "AIDa",

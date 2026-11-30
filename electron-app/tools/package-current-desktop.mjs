@@ -16,10 +16,11 @@ const arches = nativeOnly ? [process.arch] : ['arm64', 'x64'];
 assert.equal(process.platform, 'darwin', 'Mac releases must be prepared on macOS');
 const expectedCatalog = writePetCatalog(root);
 const activePets = Object.keys(expectedCatalog.animals).filter(id => !expectedCatalog.animals[id].retired);
-assert.equal(activePets.length, 24);
+// Every registered pet must ship in the catalog (no hardcoded total).
+assert.deepEqual(activePets.sort(), Object.keys(require('../electron/pet-model.js').ANIMALS).sort());
 assert.equal(expectedCatalog.animals['operator-rabbit'].retired, true);
 const directories = ['electron', 'src', 'assets', 'vendor', 'robot-voice'];
-const baselineTag = 'v3.18.0';
+const baselineTag = 'v3.19.0';
 function walk(folder) {
   return fs.readdirSync(path.join(root, folder), { withFileTypes: true }).flatMap(entry => {
     const file = `${folder}/${entry.name}`;
@@ -54,7 +55,7 @@ for (const platform of [...arches.map(arch => `darwin-${arch}`), 'win32-x64']) {
   assert.ok(kind.includes(mac ? (platform.endsWith('arm64') ? 'arm64' : 'x86_64') : 'PE32+'));
   if (mac) execFileSync('codesign', ['--verify', '--deep', '--strict', path.join(folder, 'DanceMonkey.app')]);
   report.push({ platform, version, runtimeFiles: files.length, pets: activePets.length, baseline: baselineTag, result: 'verified' });
-  console.log(`Verified ${platform}: ${files.length} runtime files, 24 pets and ${baselineTag} baseline`);
+  console.log(`Verified ${platform}: ${files.length} runtime files, ${activePets.length} pets and ${baselineTag} baseline`);
 }
 
 const make = path.join(root, 'out/make'), output = path.join(root, 'out/releases', `v${version}`);

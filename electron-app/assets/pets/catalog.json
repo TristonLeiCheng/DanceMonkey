@@ -46,6 +46,15 @@
     "hedgehog": {
       "name": "刺猬"
     },
+    "owl": {
+      "name": "夜读猫头鹰"
+    },
+    "sloth": {
+      "name": "慢悠悠树懒"
+    },
+    "lucky-cat": {
+      "name": "招财猫"
+    },
     "engineer-fox": {
       "name": "工程师",
       "source": "assets/pets/foss/spritesheet-extended.png",

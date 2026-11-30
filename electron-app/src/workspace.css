@@ -241,7 +241,7 @@
 .ws-theme-mini i { grid-row: 1 / 4; background: var(--sample-accent); opacity: .25; border-radius: 2px; }
 .ws-theme-mini b { align-self: center; height: 3px; max-width: 85%; border-radius: 2px; background: var(--sample-accent); opacity: .45; }
 .ws-theme-mini b:nth-last-child(1) { max-width: 50%; }
-[data-appearance-theme="system"] .ws-theme-mini { background: linear-gradient(120deg, #f4f3ef 50%, #24262c 50%); }
+[data-appearance-theme="system"] .ws-theme-mini { background: linear-gradient(120deg, #ffffff 50%, #181818 50%); }
 .ws-theme-check { position: absolute; right: 9px; bottom: 8px; opacity: 0; color: var(--ws-accent); }
 [aria-pressed="true"] > .ws-theme-check { opacity: 1; }
 .ws-accent-colors { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }

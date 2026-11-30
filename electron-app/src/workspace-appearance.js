@@ -1,7 +1,7 @@
 (function (host) {
   const themes = [
-    ['system', '跟随系统', '#f4f3ef', '#24262c'], ['dark', '石墨黑', '#1a1b20', '#bea16f'],
-    ['light', '暖白', '#f6f5f2', '#806239'], ['slate', '雾蓝', '#1e2a36', '#8fb8d8'],
+    ['system', '跟随系统', '#ffffff', '#181818'], ['dark', '深色', '#181818', '#6ea8fe'],
+    ['light', '浅色', '#ffffff', '#2563eb'], ['slate', '雾蓝', '#1e2a36', '#8fb8d8'],
     ['frost-yellow', '奶油黄', '#fff8cf', '#8a681c'], ['frost-green', '薄荷绿', '#e0f6e0', '#39794a'],
     ['lavender', '淡紫', '#f1ebf8', '#765590'], ['rose', '浅玫瑰', '#faecec', '#a15168'],
   ];

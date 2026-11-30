@@ -1,0 +1,139 @@
+/* Codex-inspired workspace chrome: neutral grays, a slim icon rail, system type,
+   8 px rounded controls, monochrome primary buttons and active states, and a quiet
+   blue reserved for focus and links. Loaded after the module stylesheets. */
+
+/* ---------- Palette (default dark / light themes) ---------- */
+#root.workspace-root.theme-dark, #root.workspace-root.theme-dark:is(.effect-solid, .effect-glass) {
+  --ws-surface: 24 24 24;
+  --ws-side: rgba(0, 0, 0, 0.22);
+  --ws-panel: rgba(255, 255, 255, 0.03);
+  --ws-hover: rgba(255, 255, 255, 0.07);
+  --ws-line: rgba(255, 255, 255, 0.08);
+  --ws-text: #ececec;
+  --ws-muted: #9a9a9a;
+  --ws-accent: #6ea8fe;
+  --ws-accent-bg: rgba(110, 168, 254, 0.14);
+  --ws-danger: #f07167;
+}
+#root.workspace-root.theme-light, #root.workspace-root.theme-light:is(.effect-solid, .effect-glass) {
+  --ws-surface: 255 255 255;
+  --ws-side: rgba(0, 0, 0, 0.025);
+  --ws-panel: rgba(0, 0, 0, 0.02);
+  --ws-hover: rgba(0, 0, 0, 0.05);
+  --ws-line: rgba(0, 0, 0, 0.09);
+  --ws-text: #1f1f1f;
+  --ws-muted: #6e6e6e;
+  --ws-accent: #2563eb;
+  --ws-accent-bg: rgba(37, 99, 235, 0.1);
+  --ws-danger: #d1453b;
+}
+.workspace-root {
+  --ws-radius: 12px;
+  --cx-active: color-mix(in srgb, var(--ws-text) 11%, transparent);
+  --cx-strong: var(--ws-text);
+  --cx-on-strong: rgb(var(--ws-surface));
+  --cx-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 40px rgb(0 0 0 / .18);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0;
+}
+
+/* ---------- Frame: icon rail + main column ---------- */
+.workspace-root .workspace-frame { flex-direction: row; }
+.ws-frame-main { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.ws-rail {
+  display: flex; flex-direction: column; align-items: center; flex: none; gap: 4px;
+  width: 56px; padding: 10px 0; border-right: 1px solid var(--ws-line); background: var(--ws-side);
+  -webkit-app-region: drag;
+}
+.ws-rail-mark {
+  display: grid; place-items: center; width: 32px; height: 32px; margin: 2px 0 10px;
+  border-radius: 9px; background: var(--cx-strong); color: var(--cx-on-strong);
+  font: 700 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: -.02em;
+}
+.ws-rail-items, .ws-rail-bottom { display: flex; flex-direction: column; align-items: center; gap: 4px; -webkit-app-region: no-drag; }
+.ws-rail-items { flex: 1; }
+.workspace-root .ws-rail-btn {
+  position: relative; display: grid; place-items: center; width: 38px; height: 38px; padding: 0;
+  border: 0; border-radius: 10px; background: transparent; color: var(--ws-muted); cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.workspace-root .ws-rail-btn:hover { background: var(--ws-hover); color: var(--ws-text); }
+.workspace-root .ws-rail-btn.active { background: var(--cx-active); color: var(--ws-text); }
+.workspace-root .ws-rail-btn.active::before { content: ""; position: absolute; left: -9px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ws-text); }
+.workspace-root .ws-rail-btn:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
+/* Hover / focus label to the right of the rail. */
+.workspace-root .ws-rail-btn::after {
+  content: attr(data-tip); position: absolute; left: calc(100% + 10px); top: 50%; z-index: 50;
+  padding: 5px 9px; border-radius: 7px; background: var(--cx-strong); color: var(--cx-on-strong);
+  font-weight: 500; font-size: 12px; line-height: 1.2; font-family: inherit; white-space: nowrap; pointer-events: none;
+  opacity: 0; transform: translate(-4px, -50%); transition: opacity .12s, transform .12s;
+}
+.workspace-root .ws-rail-btn:hover::after, .workspace-root .ws-rail-btn:focus-visible::after { opacity: 1; transform: translate(0, -50%); }
+
+/* ---------- Title bar & status bar ---------- */
+.workspace-root .ws-titlebar { height: 44px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--ws-line); }
+.workspace-root .ws-brand { width: auto; min-width: 150px; padding: 0; font-weight: 600; font-size: 13px; line-height: 1; font-family: inherit; color: var(--ws-text); }
+.workspace-root .ws-brand span { margin-left: 6px; font-weight: 400; font-size: 11px; line-height: 1; font-family: inherit; color: var(--ws-muted); }
+.workspace-root .ws-current-path { font-size: 12px; color: var(--ws-muted); }
+.workspace-root .ws-header-icon { width: 32px; height: 32px; border-radius: 8px; }
+.workspace-root .ws-window-actions { gap: 2px; margin-left: 6px; padding-left: 6px; }
+.workspace-root .ws-window-btn { width: 32px; height: 32px; border-radius: 8px; font-size: 14px; }
+.workspace-root .ws-window-btn.close:hover { background: #e5484d; color: #fff; }
+.workspace-root .ws-quit-btn { height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; }
+.workspace-root .ws-statusbar { height: 28px; padding: 0 14px; font-size: 11px; }
+
+/* ---------- Buttons ---------- */
+.workspace-root :is(.ws-btn, .ws-tool, .ws-mode, .ws-effect) {
+  height: 30px; border-radius: 8px; font-size: 12px; transition: background .12s, color .12s, border-color .12s;
+}
+.workspace-root .ws-btn { padding: 0 12px; border: 1px solid var(--ws-line); background: transparent; color: var(--ws-text); font-weight: 500; }
+.workspace-root .ws-btn:hover { background: var(--ws-hover); }
+.workspace-root .ws-btn.primary, .workspace-root button.primary:not(.hx-host *) {
+  border-color: transparent; background: var(--cx-strong); color: var(--cx-on-strong); font-weight: 600;
+}
+.workspace-root .ws-btn.primary:hover { background: color-mix(in srgb, var(--cx-strong) 86%, transparent); }
+.workspace-root .ws-btn.ws-btn-quiet { border-color: transparent; color: var(--ws-muted); }
+.workspace-root .ws-mode { height: 28px; padding: 0 10px; border-radius: 7px; }
+.workspace-root :is(.ws-mode, .ws-effect).active { background: var(--cx-active); color: var(--ws-text); }
+.workspace-root .ws-tool { width: 28px; height: 28px; border-radius: 7px; }
+.workspace-root :is(.ws-btn, .ws-tool, .ws-mode):focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
+.workspace-root .ws-mode-group { gap: 2px; padding: 2px; margin-left: 4px; border: 0; border-radius: 9px; background: var(--ws-hover); }
+.workspace-root .ws-mode-group .ws-mode { height: 24px; border-radius: 7px; }
+.workspace-root .ws-mode-group .ws-mode.active { background: rgb(var(--ws-surface)); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
+
+/* ---------- Inputs, dialogs, palette ---------- */
+.workspace-root :is(.ws-dialog-input, .ws-parent-select, .ws-palette-input, .ws-theme-select, .ws-ai-brief textarea) {
+  border: 1px solid var(--ws-line); border-radius: 8px; background: var(--ws-panel); color: var(--ws-text);
+}
+.workspace-root :is(.ws-dialog-input, .ws-palette-input):focus { outline: none; border-color: var(--ws-accent); box-shadow: 0 0 0 3px var(--ws-accent-bg); }
+.workspace-root :is(.ws-dialog-backdrop, .ws-palette-backdrop) { inset: 0; background: rgb(0 0 0 / .4); }
+.workspace-root :is(.ws-dialog, .ws-palette) { border-radius: 14px; background: rgb(var(--ws-surface)); box-shadow: var(--cx-shadow); }
+.workspace-root .ws-dialog { padding: 18px; }
+.workspace-root .ws-dialog > strong { font-size: 14px; }
+.workspace-root .ws-dialog-actions { gap: 8px; }
+
+/* ---------- Sidebar & tree ---------- */
+.workspace-root .ws-sidebar { background: transparent; border-right: 1px solid var(--ws-line); }
+.workspace-root .tree-row { height: 30px; border-radius: 7px; }
+.workspace-root .tree-row:hover { box-shadow: none; }
+.workspace-root .tree-row.active { background: var(--note-bg, var(--cx-active)); box-shadow: none; color: var(--ws-text); }
+.workspace-root .ws-home-button { border-radius: 9px; }
+.workspace-root .ws-home-button.active { background: var(--cx-active); color: var(--ws-text); }
+
+/* ---------- Content chrome that used the accent as a fill ---------- */
+.workspace-root .hx-format-badge { background: var(--ws-hover); color: var(--ws-text); }
+.workspace-root .ws-docbar { min-height: 44px; }
+
+@media (max-width: 720px) {
+  .ws-rail { width: 48px; }
+  .workspace-root .ws-rail-btn { width: 34px; height: 34px; }
+  .workspace-root .ws-brand { min-width: 0; }
+}
+
+/* ---------- Type: sans-serif everywhere in app chrome ---------- */
+.workspace-root :is(.module-heading h1, .module-stats strong, .module-modal h2) {
+  font-family: inherit; font-weight: 600; letter-spacing: -0.01em;
+}
+.workspace-root .module-heading h1 { font-size: 22px; }

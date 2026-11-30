@@ -15,6 +15,21 @@
     ["reminders", "定时提醒"],
     ["settings", "设置"],
   ];
+  // Icons for the left navigation rail (24×24, stroked).
+  const SECTION_ICONS = {
+    ai: '<path d="M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>',
+    personas: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.6c2.6-.2 4.5 1.4 5 4.4"/>',
+    notes: '<path d="M6 3.5h9.5L19 7v13.5H6Z"/><path d="M15 3.5V7.5h4M9 11h7M9 14.5h7M9 18h4"/>',
+    tasks: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="m8.5 12.2 2.4 2.4 4.8-5.1"/>',
+    projects: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.2 4.5v15M14.8 4.5v15"/><path d="M5.8 8.5h1.4M11.3 8.5h1.4M11.3 11.5h1.4M16.8 8.5h1.4"/>',
+    links: '<path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1Z"/>',
+    sync: '<path d="M20 11a8 8 0 0 0-14.3-4.6L4 8.5M4 13a8 8 0 0 0 14.3 4.6L20 15.5"/><path d="M4 4v4.5h4.5M20 20v-4.5h-4.5"/>',
+    reminders: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  };
+  function railButton([id, label]) {
+    return `<button class="ws-nav-btn ws-rail-btn ${section === id ? "active" : ""}" data-action="section" data-value="${id}" aria-label="${label}" ${section === id ? 'aria-current="page"' : ""} data-tip="${label}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SECTION_ICONS[id]}</svg></button>`;
+  }
   const appearance = window.DMWorkspaceAppearance.create({ root });
 
   function sectionFromHash() {
@@ -604,8 +619,14 @@
                 : activePath || "笔记主页";
     modulesInstance?.disposePreviews?.();
     root.innerHTML = `<main class="workspace-frame">
+      <nav class="ws-rail" aria-label="功能导航">
+        <div class="ws-rail-mark" aria-hidden="true">DM</div>
+        <div class="ws-rail-items">${SECTIONS.filter(([id]) => id !== "settings").map(railButton).join("")}</div>
+        <div class="ws-rail-bottom">${railButton(SECTIONS.find(([id]) => id === "settings"))}</div>
+      </nav>
+      <div class="ws-frame-main">
       <header class="ws-titlebar">
-        <div class="ws-brand">DM <span>DanceMonkey${appVersion ? ` v${esc(appVersion)}` : ""}</span></div>
+        <div class="ws-brand">DanceMonkey<span>${appVersion ? `v${esc(appVersion)}` : ""}</span></div>
         <div class="ws-current-path">${esc(title)}</div>
         <div class="ws-title-actions">
           <span data-quick-sync-slot>${modulesInstance?.renderQuickSync?.() || ''}</span>
@@ -619,12 +640,6 @@
           <button class="ws-window-btn close" data-action="close-window" title="关闭窗口（程序继续运行）">×</button>
         </div>
       </header>
-      <nav class="ws-nav">
-        ${SECTIONS.map(
-          ([id, label]) =>
-            `<button class="ws-nav-btn ${section === id ? "active" : ""}" data-action="section" data-value="${id}">${label}</button>`,
-        ).join("")}
-      </nav>
       <div class="ws-body">
         ${
           isNotes
@@ -756,6 +771,7 @@
               : "完整工作台"
         }</span>
       </footer>
+      </div>
     </main>${!isNotes && modulesReady ? modulesInstance.renderModal() : ""}`;
     bindShell();
     const currentTree = root.querySelector('.ws-tree');

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, screen, shell, Tray } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, shell, systemPreferences, Tray } = require("electron");
 const { createReminderService } = require("./reminders");
 const { createReminderPopup } = require("./reminder-popup");
 const { registerReminderIpc } = require("./reminder-ipc");
@@ -34,6 +34,9 @@ const { registerNoteVersionsIpc } = require('./note-versions-ipc');
 const { createNoteChatStore } = require('./note-ai-history');
 const { createZenTaskStore } = require("./zentask");
 const { createInboxTriage } = require("./inbox-triage");
+const { createVaultQa } = require("./vault-qa");
+const { createOcr } = require("./ocr");
+const { createTextCapture } = require("./text-capture");
 const { createVaultRegistry, registerVaultIpc } = require("./vaults");
 const { registerPkbIpc } = require("./pkb-ipc");
 const { registerRobotVoice } = require("./robot-voice-window");
@@ -201,6 +204,36 @@ function notifyWorkspaceChanged(change = {}) {
   if (workspaceWindow && !workspaceWindow.isDestroyed()) {
     workspaceWindow.webContents.send("workspace:changed", change);
   }
+}
+
+// The note a screenshot is inserted into: the last focused document window,
+// otherwise the note open in the workspace.
+let workspaceActiveNote = null;
+let lastNoteFocus = null;
+const captureInsertions = new Map();
+app.on('browser-window-focus', (_event, win) => {
+  if (win === workspaceWindow) lastNoteFocus = { kind: 'workspace' };
+  else if (noteWindows?.recordForWindow(win)) lastNoteFocus = { kind: 'window', win };
+});
+function noteInsertTarget() {
+  const record = lastNoteFocus?.kind === 'window' ? noteWindows?.recordForWindow(lastNoteFocus.win) : null;
+  if (record) return { ...record, title: path.basename(record.path).replace(/\.(md|html)$/i, '') };
+  if (workspaceActiveNote && workspaceWindow && !workspaceWindow.isDestroyed() && workspaceActiveNote.root === workspaceStore?.root) {
+    return { win: workspaceWindow, ...workspaceActiveNote, title: path.basename(workspaceActiveNote.path).replace(/\.(md|html)$/i, '') };
+  }
+  const fallback = noteWindows?.windows().map(win => noteWindows.recordForWindow(win)).find(Boolean);
+  return fallback ? { ...fallback, title: path.basename(fallback.path).replace(/\.(md|html)$/i, '') } : null;
+}
+/** Asks the window that shows the target note to insert the image (and text) through its editor. */
+function insertCaptureIntoNote({ bytes, text, name }) {
+  const target = noteInsertTarget();
+  if (!target) return Promise.reject(new Error('没有打开的笔记。请先在 DM 中打开一篇笔记。'));
+  const id = `capture-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { captureInsertions.delete(id); reject(new Error('笔记没有响应，请确认笔记处于编辑状态后重试。')); }, 20000);
+    captureInsertions.set(id, { resolve: reply => resolve({ ...reply, title: target.title, path: target.path }), reject, timer, sender: target.win.webContents });
+    target.win.webContents.send('note:insert-capture', { id, root: target.root, path: target.path, name, bytes, text });
+  });
 }
 
 function rendererUrl(hash = "") {
@@ -470,6 +503,9 @@ app.whenReady().then(() => {
     openWorkspace,
     applyShell,
     isDev,
+    ocr: createOcr(),
+    getInsertTarget: () => noteInsertTarget(),
+    insertIntoNote: payload => insertCaptureIntoNote(payload),
   });
   proxyEnforcement = platform.createProxyEnforcement({
     backupFile: path.join(app.getPath("userData"), "proxy-restore.json"), onChanged: refreshSystemProxy,
@@ -762,6 +798,46 @@ app.whenReady().then(() => {
       notifyWorkspaceChanged({ tasks: true });
     }
   });
+  // ---------- Ask the vault ----------
+  const vaultQa = createVaultQa({ aiService });
+  const qaWorkspace = (event, root) => {
+    if (!githubNotes.trusted(event) || event.sender !== workspaceWindow?.webContents) throw new Error('无效的笔记库问答请求');
+    if (root !== workspaceStore.root) throw new Error('笔记库已变化，请重新提问。');
+    return workspaceStore;
+  };
+  ipcMain.handle('vaultQa:ask', async (event, input = {}) => {
+    const workspace = qaWorkspace(event, input.root), sender = event.sender, requestId = input.requestId;
+    const cancel = () => vaultQa.cancel(requestId);
+    sender.once('destroyed', cancel);
+    try {
+      return await vaultQa.ask(workspace, input, payload => { if (!sender.isDestroyed()) sender.send('vaultQa:event', { requestId, ...payload }); });
+    } finally { sender.removeListener('destroyed', cancel); }
+  });
+  ipcMain.handle('vaultQa:cancel', (event, requestId) => {
+    if (typeof requestId === 'string' && requestId.startsWith('vault-qa-')) vaultQa.cancel(requestId);
+  });
+  ipcMain.handle('vaultQa:save', (event, input = {}, generation) => {
+    githubNotes.assertWritable(generation);
+    const workspace = qaWorkspace(event, input.root);
+    if (typeof input.body !== 'string' || !input.body.trim() || input.body.length > 60000) throw new Error('没有可保存的回答。');
+    const note = workspace.createAiNote({ title: String(input.title || '笔记库问答').slice(0, 60), body: input.body, sources: input.sources, source: 'DM 笔记库问答' });
+    refreshQuickNotes();
+    return note;
+  });
+
+  // ---------- Screenshot → current note ----------
+  ipcMain.on('workspace:active-note', (event, input = {}) => {
+    if (event.sender !== workspaceWindow?.webContents) return;
+    workspaceActiveNote = input && typeof input.path === 'string' && input.root === workspaceStore.root ? { root: input.root, path: input.path } : null;
+  });
+  ipcMain.on('note:insert-capture:done', (event, reply = {}) => {
+    const pending = captureInsertions.get(reply.id);
+    if (!pending || pending.sender !== event.sender) return;
+    captureInsertions.delete(reply.id);
+    clearTimeout(pending.timer);
+    if (reply.error) pending.reject(new Error(reply.error)); else pending.resolve(reply);
+  });
+
   ipcMain.handle('workspace:linkMention', async (event, input = {}, generation) => {
     if (!githubNotes.trusted(event)) throw new Error('无效的链接请求');
     githubNotes.assertWritable(generation);
@@ -1014,6 +1090,10 @@ app.whenReady().then(() => {
   ipcMain.handle("screenshot-result:copy", () => screenshotController.copyCurrent());
   ipcMain.handle("screenshot-result:save-note", () => screenshotController.saveCurrentNote());
   ipcMain.handle("screenshot-result:analyze", () => screenshotController.analyzeCurrent());
+  ipcMain.handle("screenshot:ocr", () => screenshotController.recognizeCurrent());
+  ipcMain.handle("screenshot:copy-text", (_event, text) => { if (typeof text === "string" && text.length <= 200000) clipboard.writeText(text); return { success: true }; });
+  ipcMain.handle("screenshot:insert-target", () => screenshotController.insertTarget());
+  ipcMain.handle("screenshot:insert-note", (_event, options) => screenshotController.insertCurrent(options));
   ipcMain.on("screenshot-result:continue", (_event, markdown) => {
     screenshotController.continueWithAnalysis(markdown);
   });
@@ -1108,6 +1188,24 @@ app.whenReady().then(() => {
     registerHotkey(regionHotkey, () => {
       void screenshotController.beginRegionCapture();
     });
+    registerHotkey(toAccelerator(settings.captureTextHotkey, "CommandOrControl+Shift+Y"), () => { void captureSelectedText(); });
+  }
+
+  const textCapture = createTextCapture({ clipboard, systemPreferences, getWorkspace: () => {
+    if (githubNotes.busy) throw new Error('正在同步或切换笔记库，请稍后再摘录。');
+    githubNotes.assertWritable();
+    return workspaceStore;
+  } });
+  async function captureSelectedText() {
+    const result = await textCapture.capture();
+    if (result.success) { refreshQuickNotes(); notifyWorkspaceChanged(); }
+    if (!Notification.isSupported()) return;
+    const notice = new Notification(result.success
+      ? { title: `已摘录到「${path.basename(result.path, '.md')}」`, body: `${result.app ? `${result.app}：` : ''}${result.text.slice(0, 80)}`, silent: true }
+      : { title: '摘录未完成', body: result.error });
+    if (result.success) notice.on('click', () => { try { noteWindows.open(workspaceStore, result.path); } catch {} });
+    else if (result.code === 'ACCESSIBILITY') notice.on('click', () => { void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); });
+    notice.show();
   }
 
   registerAllHotkeys();

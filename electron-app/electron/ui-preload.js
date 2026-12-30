@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld("screenshotResult", {
   copy: () => ipcRenderer.invoke("screenshot-result:copy"),
   saveNote: () => ipcRenderer.invoke("screenshot-result:save-note"),
   analyze: () => ipcRenderer.invoke("screenshot-result:analyze"),
+  recognize: () => ipcRenderer.invoke("screenshot:ocr"),
+  insertTarget: () => ipcRenderer.invoke("screenshot:insert-target"),
+  insertNote: (options) => ipcRenderer.invoke("screenshot:insert-note", options),
+  copyText: (text) => ipcRenderer.invoke("screenshot:copy-text", text),
   continueChat: (markdown) => ipcRenderer.send("screenshot-result:continue", markdown),
   close: () => ipcRenderer.send("screenshot-result:close"),
 });
@@ -29,6 +33,10 @@ contextBridge.exposeInMainWorld("screenshotChoice", {
     return () => ipcRenderer.removeListener("screenshot-choice:init", listener);
   },
   choose: (action) => ipcRenderer.invoke("screenshot-choice:action", action),
+  recognize: () => ipcRenderer.invoke("screenshot:ocr"),
+  insertTarget: () => ipcRenderer.invoke("screenshot:insert-target"),
+  insertNote: (options) => ipcRenderer.invoke("screenshot:insert-note", options),
+  copyText: (text) => ipcRenderer.invoke("screenshot:copy-text", text),
 });
 
 contextBridge.exposeInMainWorld("screenshotEditor", {

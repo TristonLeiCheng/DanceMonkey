@@ -229,6 +229,11 @@ function createNoteWindows({ BrowserWindow, ipcMain, dialog, getWorkspace, rende
     if (record) { recordFor(event); return { workspace: record.workspace, path: record.path }; }
     return { workspace: getWorkspace() };
   }
-  return { windows, assertAvailable, assertEditable, openLocal, contextFor };
+  /** The note shown in a document window, for inserting screenshots into the last focused note. */
+  function recordForWindow(win) {
+    const record = [...records.values()].find(item => item.win === win && !item.win.isDestroyed());
+    return record ? { win: record.win, root: record.workspace.root, path: record.path } : null;
+  }
+  return { windows, assertAvailable, assertEditable, openLocal, contextFor, open, recordForWindow };
 }
 module.exports = { createNoteWindows };

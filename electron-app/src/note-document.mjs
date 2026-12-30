@@ -179,6 +179,15 @@ async function start() {
     };
     root.querySelector('.note-preview').onclick = event => { if (event.target.closest('a')) event.preventDefault(); };
     api.note.onDiskChanged(() => error('源文件已在其他位置修改、移动或删除。可重新读取磁盘版本，或先另存当前内容。'));
+    api.onInsertCapture?.(async ({ name, bytes, text }) => {
+      if (paused || frozen || closing || loading || imageImport?.busy) throw new Error('文档正在保存或同步，请稍后再试。');
+      if (mode === 'preview') throw new Error('当前为阅读模式，请切换到编辑模式后重试。');
+      const [image] = await api.note.importImages([{ name: name || 'screenshot.png', bytes }]);
+      const current = editor.text(), end = current.length;
+      editor.insertImageMarkdown(noteImages.captureMarkdown(image.markdown, text, current), { from: end, to: end });
+      status('已插入截图');
+      return { ok: true };
+    });
     api.note.onClose(async () => {
       closing = true; root.inert = true;
       try { await save(); await save(); } catch (reason) { closing = false; root.inert = paused || frozen; throw reason; }

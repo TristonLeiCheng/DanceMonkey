@@ -93,7 +93,8 @@ try {
     let raw = ''; for await (const chunk of request) raw += chunk;
     const payload = JSON.parse(raw); requests.push(payload);
     response.writeHead(200, { 'content-type': 'text/event-stream' });
-    response.write('data: ' + JSON.stringify({ choices: [{ delta: { content: suggestion } }] }) + '\n\n');
+    const content = payload.messages[0].content.includes('笔记库问答助手') ? '里程碑按季度推进，排期见计划 [N1]。' : suggestion;
+    response.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
     response.end('data: [DONE]\n\n');
   });
   await new Promise(resolve => mock.listen(0, '127.0.0.1', resolve));
@@ -183,6 +184,22 @@ try {
   assert.ok(tasks.some(task => task.Title === '更新排期' && task.SourceNotePath === '工作/会议/周会纪要.md'));
   await ev(`document.querySelector('.ws-triage-dialog').requestSubmit()`);
   await wait(() => ev(`!document.querySelector('.ws-triage-dialog') && !!document.querySelector('.tree-row[data-path="工作/会议/周会纪要.md"], .notes-home [data-path="工作/会议/周会纪要.md"]')`));
+  // Ask the vault from the notes home: local retrieval, streamed answer with citations, save as a note.
+  await wait(() => ev(`!!document.querySelector('[data-home-ask]')`));
+  await ev(`(() => { const form = document.querySelector('[data-home-ask]'); form.elements.question.value = '项目的里程碑和排期是怎样的？'; form.requestSubmit(); })()`);
+  await wait(() => ev(`!!document.querySelector('.ws-qa-answer .ws-qa-cite')`));
+  const qaRequest = JSON.parse(requests.at(-1).messages.at(-1).content);
+  assert.equal(qaRequest.sources[0].path, '工作/项目计划.md');
+  assert.match(await ev(`document.querySelector('.ws-qa-answer').textContent`), /里程碑按季度推进/);
+  assert.match(await ev(`document.querySelector('.ws-qa-sources').textContent`), /项目计划/);
+  await screenshot(client, '6-vault-qa');
+  await click('[data-qa-save]');
+  await wait(() => ev(`!!document.querySelector('.ws-qa-saved')`));
+  const savedPath = await ev(`document.querySelector('.ws-qa-saved [data-qa-open]').dataset.qaOpen`);
+  assert.match(fs.readFileSync(path.join(vault, savedPath), 'utf8'), /里程碑按季度推进，排期见计划 \[项目计划\]\(<\.\.\/工作\/项目计划\.md>\)/);
+  await click('.ws-qa-answer .ws-qa-cite');
+  await wait(() => ev(`!document.querySelector('.ws-qa-dialog') && document.querySelector('.ws-title, .note-file-path, [data-action="popout-note"]') !== null`));
+  console.log(`PASS vault Q&A: retrieval, streamed answer with clickable citations, saved as a linked note.`);
   console.log(`PASS notes organize: unlinked mention linked in place; inbox triage suggested, reviewed and applied (move, rename, link, task).${screenshots.length ? ` Screenshots: ${screenshotDirectory}` : ''}`);
 } finally {
   for (const socket of sockets) try { socket.close(); } catch {}

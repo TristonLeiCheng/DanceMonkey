@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const path = require("node:path");
 const { BrowserWindow, screen, dialog, shell } = require("electron");
 const { pathToFileURL } = require("node:url");
@@ -24,6 +25,9 @@ function createScreenshotController({
   onFailure = () => {},
   openWorkspace,
   applyShell,
+  ocr = null,
+  getInsertTarget = () => null,
+  insertIntoNote = null,
 }) {
   let regionWindow = null;
   let choiceWindow = null;
@@ -109,8 +113,8 @@ function createScreenshotController({
     currentImagePath = imagePath;
     lastCaptureMode = mode;
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    const width = 420;
-    const height = 280;
+    const width = 380;
+    const height = 440;
     choiceWindow = new BrowserWindow({
       width,
       height,
@@ -380,6 +384,39 @@ function createScreenshotController({
     }
   }
 
+  // ---------- Local OCR and inserting into the current note ----------
+  let recognized = { path: '', text: '' };
+  async function recognizeCurrent() {
+    try {
+      if (!ocr?.supported) throw new Error('当前系统不支持本机文字识别。');
+      if (recognized.path !== currentImagePath) recognized = { path: currentImagePath, text: await ocr.recognize(currentImagePath) };
+      return { success: true, text: recognized.text };
+    } catch (error) {
+      return { success: false, error: error?.message || '文字识别失败' };
+    }
+  }
+  function insertTarget() {
+    const target = getInsertTarget();
+    return target ? { title: target.title, path: target.path, ocr: Boolean(ocr?.supported) } : { title: '', path: '', ocr: Boolean(ocr?.supported) };
+  }
+  async function insertCurrent({ withText = true } = {}) {
+    try {
+      if (!insertIntoNote) throw new Error('当前版本不支持插入笔记。');
+      const imagePath = currentImagePath;
+      if (!imagePath || !fs.existsSync(imagePath)) throw new Error('截图文件不存在。');
+      let text = '', ocrError = '';
+      if (withText && ocr?.supported) {
+        const result = await recognizeCurrent();
+        if (result.success) text = result.text; else ocrError = result.error;
+      }
+      const bytes = new Uint8Array(fs.readFileSync(imagePath));
+      const reply = await insertIntoNote({ bytes, text, name: path.basename(imagePath) });
+      return { success: true, title: reply.title, path: reply.path, withText: Boolean(text), ocrError };
+    } catch (error) {
+      return { success: false, error: error?.message || '插入笔记失败' };
+    }
+  }
+
   async function analyzeCurrent() {
     try {
       const text = await aiService.analyzeImage({ imagePath: currentImagePath });
@@ -472,6 +509,9 @@ function createScreenshotController({
     saveEditorImage,
     copyEditorImage,
     analyzeCurrent,
+    recognizeCurrent,
+    insertTarget,
+    insertCurrent,
     continueWithAnalysis,
     closeResultWindow,
     closeChoiceWindow,

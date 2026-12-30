@@ -280,6 +280,7 @@
           globalChatHotkey: "Alt+Q",
           quickScreenshotHotkey: "Ctrl+Shift+S",
           regionScreenshotHotkey: "Ctrl+Shift+R",
+          captureTextHotkey: "Ctrl+Shift+Y",
           proxyForceEnabled: false,
           proxyForceMode: "manual",
           proxyPacUrl: "",
@@ -733,7 +734,7 @@
                   <div class="ws-editor-resizer" role="separator" aria-label="调整编辑与预览宽度" tabindex="0"></div>
                   <article class="ws-preview">${renderMarkdown(content)}</article>
                 </div>${window.DMNoteDetails.markup()}</div>`
-              : window.DMNotesHome.render({ tree, vaultRoot, query: homeQuery, sort: homeSort, fullText: Boolean(api.pkb), inbox: Boolean(api.workspace.inbox) })
+              : window.DMNotesHome.render({ tree, vaultRoot, query: homeQuery, sort: homeSort, fullText: Boolean(api.pkb), inbox: Boolean(api.workspace.inbox), ask: Boolean(api.vaultQa) })
           }
         </section>`
             : `<section class="ws-main module-main" id="module-root">${
@@ -790,6 +791,7 @@
     </main>${!isNotes && modulesReady ? modulesInstance.renderModal() : ""}`;
     bindShell();
     dialog?.remount?.();
+    api.workspace.reportActive?.(section === "notes" && activePath ? { root: vaultRoot, path: activePath } : null);
     const currentTree = root.querySelector('.ws-tree');
     const position = treeScrollByVault.get(vaultRoot);
     if (currentTree && position) { currentTree.scrollTop = position.top; currentTree.scrollLeft = position.left; }
@@ -1069,6 +1071,12 @@
 
     const vaultSelect = root.querySelector(".ws-vault-select");
     if (vaultSelect) vaultSelect.onchange = () => void changeVault(vaultSelect.value === "__open-vault__" ? undefined : vaultSelect.value);
+    const homeAsk = root.querySelector("[data-home-ask]");
+    if (homeAsk) homeAsk.onsubmit = event => {
+      event.preventDefault();
+      const question = homeAsk.elements.question.value.trim();
+      if (question) openVaultQa(question);
+    };
     const homeSearch = root.querySelector("[data-home-search]");
     if (homeSearch) {
       homeSearch.oninput = () => {
@@ -1618,6 +1626,100 @@
         submit.disabled = false;
       }
     };
+  }
+
+  // ---------- Ask the vault ----------
+  const qaListeners = new Map();
+  api.vaultQa?.onEvent(payload => qaListeners.get(payload.requestId)?.(payload));
+  function openVaultQa(initialQuestion) {
+    if (!api.vaultQa || syncPaused || vaultSwitching) return;
+    closeDialog(); closePalette();
+    const origin = vaultRoot;
+    const state = { question: initialQuestion, text: "", sources: [], status: "idle", error: "", requestId: "", saved: "" };
+    const current = dialog = { kind: "vault-qa", returnFocus: document.activeElement,
+      onClose: () => { if (state.requestId) { void api.vaultQa.cancel(state.requestId); qaListeners.delete(state.requestId); } state.requestId = ""; } };
+    let form = null, frame = 0;
+    const stale = () => dialog !== current || syncPaused || vaultSwitching || origin !== vaultRoot;
+    function answerHtml() {
+      if (!state.text) return state.status === "asking" ? `<p class="ws-qa-wait" role="status">${state.sources.length ? `正在根据 ${state.sources.length} 段笔记回答…` : "正在检索笔记…"}</p>` : "";
+      const html = window.DOMPurify.sanitize(window.marked.parse(state.text, { gfm: true, breaks: false }), { USE_PROFILES: { html: true } });
+      // Citations become buttons that open the cited note.
+      return html.replace(/\[N(\d{1,2})\]/g, (match, number) => {
+        const source = state.sources.find(item => item.id === `N${number}`);
+        return source ? `<button type="button" class="ws-qa-cite" data-qa-open="${attr(source.path)}" title="${attr(source.title)} · ${attr(source.path)}">N${number}</button>` : match;
+      });
+    }
+    function view() {
+      const asking = state.status === "asking";
+      return `<strong>问笔记库</strong>
+        <div class="ws-qa-ask"><input data-qa-question value="${attr(state.question)}" maxlength="2000" aria-label="问题" ${asking ? "disabled" : ""}><button type="submit" class="ws-btn primary" ${asking ? "disabled" : ""}>提问</button></div>
+        <div class="ws-qa-answer" aria-live="polite">${answerHtml()}</div>
+        ${state.sources.length ? `<details class="ws-qa-sources" ${state.text ? "" : "open"}><summary>参考了 ${state.sources.length} 段笔记</summary>${state.sources.map(source => `<button type="button" data-qa-open="${attr(source.path)}"><b>${source.id}</b><span><strong>${esc(source.title)}${source.heading ? ` · ${esc(source.heading)}` : ""}</strong><small>${esc(source.excerpt)}</small></span></button>`).join("")}</details>` : ""}
+        <p class="ws-qa-note">在本机检索相关笔记段落，只把这些段落和问题发送给 AI；受保护目录和敏感笔记不会被检索。</p>
+        <p class="module-error" role="alert" ${state.error ? "" : "hidden"}>${esc(state.error)}</p>
+        ${state.saved ? `<p class="ws-qa-saved">已保存为 <button type="button" class="ws-qa-cite" data-qa-open="${attr(state.saved)}">${esc(state.saved)}</button></p>` : ""}
+        <div class="ws-dialog-actions">
+          ${asking ? `<button type="button" class="ws-btn" data-qa-stop>停止</button>` : ""}
+          ${!asking && state.text && state.sources.length && !state.saved ? `<button type="button" class="ws-btn" data-qa-save>保存为笔记</button>` : ""}
+          <button type="button" class="ws-btn" data-qa-close>关闭</button>
+        </div>`;
+    }
+    function render() {
+      if (!form) return;
+      const answer = form.querySelector(".ws-qa-answer");
+      const atBottom = !answer || answer.scrollHeight - answer.scrollTop - answer.clientHeight < 24;
+      const focused = document.activeElement?.matches?.("[data-qa-question]");
+      form.innerHTML = view();
+      const next = form.querySelector(".ws-qa-answer");
+      if (atBottom) next.scrollTop = next.scrollHeight;
+      if (focused || state.status !== "asking") form.querySelector("[data-qa-question]:not(:disabled)")?.focus({ preventScroll: true });
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); };
+    function mount() {
+      root.insertAdjacentHTML("beforeend", `<div class="ws-dialog-backdrop"><form class="ws-dialog ws-qa-dialog" role="dialog" aria-modal="true" aria-label="问笔记库"></form></div>`);
+      form = root.querySelector(".ws-qa-dialog");
+      form.onsubmit = event => { event.preventDefault(); const value = form.querySelector("[data-qa-question]")?.value.trim(); if (value) void ask(value); };
+      form.onclick = async event => {
+        if (event.target.closest("[data-qa-close]")) { closeDialog(); return; }
+        if (event.target.closest("[data-qa-stop]")) { if (state.requestId) void api.vaultQa.cancel(state.requestId); return; }
+        const open = event.target.closest("[data-qa-open]");
+        if (open) { const target = open.dataset.qaOpen; closeDialog(); try { await openFile(target); } catch (error) { alert(error?.message || "无法打开笔记"); } return; }
+        if (event.target.closest("[data-qa-save]")) {
+          try {
+            const result = await api.vaultQa.save({ root: origin, title: state.question, body: state.text, sources: state.sources.map(({ id, path, title }) => ({ id, path, title })) });
+            if (stale()) return;
+            state.saved = result.path; render();
+            void refreshTree().catch(() => {});
+          } catch (error) { state.error = error?.message || "保存失败"; render(); }
+        }
+      };
+    }
+    async function ask(question) {
+      if (state.status === "asking" || stale()) return;
+      const requestId = `vault-qa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      Object.assign(state, { question, text: "", sources: [], status: "asking", error: "", requestId, saved: "" });
+      qaListeners.set(requestId, payload => {
+        if (dialog !== current || state.requestId !== requestId) return;
+        if (payload.sources) state.sources = payload.sources;
+        if (payload.chunk) state.text += payload.chunk;
+        schedule();
+      });
+      render();
+      try {
+        const result = await api.vaultQa.ask({ root: origin, question, requestId });
+        if (dialog !== current || state.requestId !== requestId) return;
+        state.text = result.text; state.sources = result.sources;
+      } catch (error) {
+        if (dialog !== current || state.requestId !== requestId) return;
+        state.error = /abort|cancel|已停止|已取消/i.test(error?.message || "") ? (state.text ? "已停止，保留已生成的部分。" : "已停止。") : error?.message || "提问失败，请重试";
+      }
+      qaListeners.delete(requestId);
+      state.status = "done"; state.requestId = "";
+      render();
+    }
+    current.remount = () => { if (!form?.isConnected) { mount(); render(); } };
+    mount();
+    void ask(initialQuestion);
   }
 
   // ---------- AI inbox triage ----------
@@ -2210,6 +2312,33 @@
       // Electron IPC 无法阻塞 beforeunload，日常编辑已由 650ms 自动保存覆盖。
       void api.workspace.write(activePath, content, savedContent).catch(() => {});
     }
+  });
+
+  // 截图「插入当前笔记」：插入到正在编辑的笔记末尾。
+  api.onInsertCapture?.(async ({ root: targetRoot, path, name, bytes, text }) => {
+    if (syncPaused || vaultSwitching || root.dataset.quitting || noteImageTransfer?.busy) throw new Error("笔记库正在同步、切换或导入图片，请稍后再试。");
+    if (section !== "notes" || targetRoot !== vaultRoot || path !== activePath) throw new Error("笔记已切换，请重新打开要插入的笔记。");
+    const html = isHtmlActive();
+    if (!html && viewMode === "preview") throw new Error("当前为阅读模式，请切换到编辑模式后重试。");
+    if (html && !htmlEditor?.managed) throw new Error("当前 HTML 笔记为只读，请先转换为可编辑笔记。");
+    const [image] = await api.note.importImages([{ name: name || "screenshot.png", bytes }], path, targetRoot);
+    if (path !== activePath || targetRoot !== vaultRoot) throw new Error("笔记已切换，截图图片已保存但没有插入。");
+    const existing = html ? "" : markdownEditor ? markdownEditor.text() : root.querySelector(".ws-editor")?.value || "";
+    const markdown = window.DMNoteImages.captureMarkdown(image.markdown, text, existing);
+    if (html) {
+      const base = htmlEditor.text();
+      htmlEditor.applyEdit({ base, from: base.length, to: base.length, insert: markdown, removed: "" });
+    } else if (markdownEditor) {
+      const end = markdownEditor.text().length;
+      markdownEditor.insertImageMarkdown(markdown, { from: end, to: end });
+    } else {
+      const textarea = root.querySelector(".ws-editor");
+      if (!textarea) throw new Error("当前笔记不可编辑。");
+      const change = window.DMNoteImages.imageInsertion(textarea.value, markdown, { from: textarea.value.length, to: textarea.value.length });
+      textarea.setRangeText(change.insert, change.from, change.to, "end");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return { ok: true };
   });
 
   // 快速便签中新建、编辑或改名后，完整笔记即时同步对应文件

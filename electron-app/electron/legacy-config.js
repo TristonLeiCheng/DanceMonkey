@@ -18,6 +18,7 @@ const DEFAULT_CONFIG = {
   globalChatHotkey: "Alt+Q",
   quickScreenshotHotkey: "Ctrl+Shift+S",
   regionScreenshotHotkey: "Ctrl+Shift+R",
+  captureTextHotkey: "Ctrl+Shift+Y",
   proxyForceEnabled: false,
   aiNetworkMode: 'direct',
   networkProxyMode: 'system',

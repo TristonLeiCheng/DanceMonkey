@@ -625,7 +625,9 @@
               <label>唤出面板<input name="globalChatHotkey" value="${attr(s.globalChatHotkey || "Alt+Q")}" placeholder="Alt+Q" /></label>
               <label>全屏截图<input name="quickScreenshotHotkey" value="${attr(s.quickScreenshotHotkey || "Ctrl+Shift+S")}" placeholder="Ctrl+Shift+S" /></label>
               <label>框选截图<input name="regionScreenshotHotkey" value="${attr(s.regionScreenshotHotkey || "Ctrl+Shift+R")}" placeholder="Ctrl+Shift+R" /></label>
+              <label>摘录选中文字<input name="captureTextHotkey" value="${attr(s.captureTextHotkey || "Ctrl+Shift+Y")}" placeholder="Ctrl+Shift+Y" /></label>
             </div>
+            <p class="ws-settings-desc">摘录：在任意应用中选中文字后按快捷键，文字连同来源应用、窗口标题（浏览器还包括网址）追加到收件箱的「摘录 日期」笔记。Mac 首次使用需在“系统设置 → 隐私与安全性 → 辅助功能”中允许 DM。</p>
           </section>
 
           ${api.robotVoice ? `<section class="ws-settings-card" ${panel("robot-voice")}>
@@ -810,6 +812,7 @@
         globalChatHotkey: values.globalChatHotkey,
         quickScreenshotHotkey: values.quickScreenshotHotkey,
         regionScreenshotHotkey: values.regionScreenshotHotkey,
+        captureTextHotkey: values.captureTextHotkey,
         networkProxyMode: values.networkProxyMode || appSettings?.networkProxyMode || "system",
         aiNetworkMode: values.aiNetworkMode || appSettings?.aiNetworkMode || "direct",
         manualProxyProtocol: values.manualProxyProtocol || "http", manualProxyHost: values.manualProxyHost || "",

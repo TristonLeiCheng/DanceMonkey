@@ -3,168 +3,51 @@
   <head>
     <meta charset="UTF-8" />
     <title>截图完成</title>
+    <link rel="stylesheet" href="capture.css" />
     <style>
-      :root {
-        color-scheme: dark;
-        --bg: #17181c;
-        --panel: rgba(255, 255, 255, 0.04);
-        --line: rgba(255, 255, 255, 0.1);
-        --text: rgba(255, 255, 255, 0.92);
-        --muted: rgba(255, 255, 255, 0.5);
-        --accent: #bea16f;
-        --accent-bg: rgba(190, 161, 111, 0.18);
-        --danger: #d98078;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        margin: 0;
-        width: 100%;
-        height: 100%;
-        background: transparent;
-        color: var(--text);
-        font: 13px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
-      }
-      .frame {
-        height: 100%;
-        margin: 8px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: rgba(16, 17, 20, 0.92);
-        backdrop-filter: blur(24px);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-      }
-      .titlebar {
-        height: 40px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 0 12px;
-        border-bottom: 1px solid var(--line);
-        -webkit-app-region: drag;
-      }
-      .titlebar strong {
-        font-family: Palatino Linotype, Palatino, KaiTi, serif;
-        font-weight: 500;
-      }
-      .titlebar span {
-        color: var(--muted);
-        font-size: 12px;
-      }
-      .close {
-        margin-left: auto;
-        -webkit-app-region: no-drag;
-        width: 28px;
-        height: 28px;
-        border: 0;
-        border-radius: 6px;
-        background: transparent;
-        color: var(--muted);
-        cursor: pointer;
-      }
-      .close:hover {
-        background: rgba(217, 128, 120, 0.16);
-        color: var(--danger);
-      }
-      .body {
-        flex: 1;
-        min-height: 0;
-        display: grid;
-        grid-template-rows: 1fr auto;
-        gap: 12px;
-        padding: 12px;
-      }
-      .preview {
-        min-height: 0;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        background: #0d0e11;
-        display: grid;
-        place-items: center;
-        overflow: auto;
-      }
-      .preview img {
-        max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
-      }
-      .analysis {
-        display: none;
-        min-height: 0;
-        overflow: auto;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 12px 14px;
-        background: var(--panel);
-      }
-      .analysis.visible {
-        display: block;
-      }
-      .analysis h1,
-      .analysis h2,
-      .analysis h3 {
-        font-family: Palatino Linotype, Palatino, KaiTi, serif;
-        font-weight: 500;
-      }
-      .status {
-        color: var(--muted);
-        font-size: 12px;
-        min-height: 18px;
-      }
-      .status.error {
-        color: var(--danger);
-      }
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-      button {
-        height: 32px;
-        padding: 0 12px;
-        border: 0;
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.06);
-        color: var(--text);
-        cursor: pointer;
-      }
-      button.primary {
-        background: var(--accent-bg);
-        color: var(--accent);
-      }
-      button:disabled {
-        opacity: 0.5;
-        cursor: default;
-      }
-      button:hover:not(:disabled) {
-        filter: brightness(1.08);
-      }
+      .frame { position: absolute; inset: 10px; display: flex; flex-direction: column; animation: rise 180ms ease-out; }
+      @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(0.99); } }
+      .titlebar { height: 46px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; -webkit-app-region: drag; }
+      .titlebar strong { font-size: 14px; font-weight: 600; }
+      .titlebar span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .titlebar .icon-btn { margin-left: auto; -webkit-app-region: no-drag; }
+      .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 0 14px 12px; }
+      .preview { flex: 1 1 0; min-height: 120px; display: grid; place-items: center; padding: 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.2); overflow: auto; }
+      .preview img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+      .analysis { display: none; flex: 1 1 0; min-height: 0; overflow: auto; padding: 12px 14px; font-size: 13px; line-height: 1.65; user-select: text; }
+      .analysis.visible { display: block; }
+      .analysis > :first-child { margin-top: 0; }
+      .analysis h1, .analysis h2, .analysis h3 { font-size: 14px; font-weight: 600; margin: 1em 0 0.4em; }
+      .analysis pre { white-space: pre-wrap; margin: 0; font: 12.5px/1.6 var(--font); }
+      .bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+      .bar .spacer { flex: 1; }
+      .bar .status { padding: 0 6px; }
     </style>
   </head>
   <body>
-    <div class="frame">
+    <div class="glass-card frame">
+      <div class="glass-backdrop" id="backdrop"></div>
       <header class="titlebar">
-        <strong>截图完成</strong>
+        <strong>截图</strong>
         <span id="path"></span>
-        <button class="close" data-act="close" title="关闭">×</button>
+        <button class="icon-btn close" data-act="close" title="关闭" aria-label="关闭"><i data-icon="close"></i></button>
       </header>
       <div class="body">
         <div class="preview"><img id="preview" alt="截图预览" /></div>
-        <div class="analysis" id="analysis"></div>
-        <div class="status" id="status">已复制到剪贴板</div>
-        <div class="actions">
-          <button data-act="copy">复制图片</button>
-          <button data-act="note">保存到笔记</button>
-          <button class="primary" data-act="analyze" id="analyzeBtn">AI 分析</button>
-          <button data-act="continue" id="continueBtn" disabled>继续对话</button>
-          <button data-act="close">关闭</button>
+        <div class="analysis well" id="analysis"></div>
+        <div class="status" id="status" role="status">已复制到剪贴板</div>
+        <div class="bar">
+          <button class="btn" data-act="copy" title="复制图片"><i data-icon="copy"></i>复制</button>
+          <button class="btn" data-act="note" title="保存为新笔记"><i data-icon="note"></i>存为笔记</button>
+          <button class="btn" data-act="ocr" id="ocrBtn" hidden title="本机识别文字，不上传"><i data-icon="text"></i>识别文字</button>
+          <button class="btn" data-act="continue" id="continueBtn" disabled title="带着分析结果继续对话"><i data-icon="chat"></i>继续对话</button>
+          <span class="spacer"></span>
+          <button class="btn soft" data-act="insert" id="insertBtn" hidden></button>
+          <button class="btn primary" data-act="analyze" id="analyzeBtn"><i data-icon="ai"></i>AI 分析</button>
         </div>
       </div>
     </div>
+    <script src="capture-icons.js"></script>
     <script>
       const api = window.screenshotResult;
       const preview = document.getElementById("preview");
@@ -181,10 +64,38 @@
         status.classList.toggle("error", Boolean(isError));
       }
 
+      let ocrText = "";
+      async function prepareInsert() {
+        const target = await api.insertTarget?.().catch(() => null);
+        const insertBtn = document.getElementById("insertBtn");
+        if (target?.title) {
+          insertBtn.hidden = false;
+          insertBtn.innerHTML = `${window.captureIcons.svg("insert")}<span></span>`;
+          insertBtn.querySelector("span").textContent = `插入到「${target.title}」`;
+          insertBtn.title = target.path;
+        }
+        document.getElementById("ocrBtn").hidden = !target?.ocr;
+      }
+      async function runOcr() {
+        setStatus("正在识别文字…");
+        const result = await api.recognize();
+        if (!result?.success) return setStatus(result?.error || "识别失败", true);
+        ocrText = result.text || "";
+        const pre = document.createElement("pre");
+        pre.textContent = ocrText || "（没有识别到文字）";
+        analysis.replaceChildren(pre);
+        analysis.classList.add("visible");
+        setStatus(ocrText ? "识别完成，可直接选中复制" : "没有识别到文字");
+      }
       api.onInit((payload) => {
+        void prepareInsert();
         imagePath = payload.imagePath || "";
-        preview.src = payload.fileUrl || payload.dataUrl || "";
+        const src = payload.fileUrl || payload.dataUrl || "";
+        preview.src = src;
         pathEl.textContent = payload.fileName || "";
+        const backdrop = document.getElementById("backdrop");
+        backdrop.style.backgroundImage = `url("${src.replace(/"/g, "%22")}")`;
+        preview.addEventListener("load", () => backdrop.classList.add("ready"), { once: true });
         if (payload.autoAnalyze) {
           void runAnalyze();
         }
@@ -221,8 +132,15 @@
           setStatus(result?.success ? `已保存笔记：${result.relativeNotePath}` : result?.error || "保存失败", !result?.success);
         }
         if (act === "analyze") void runAnalyze();
+        if (act === "ocr") void runOcr();
+        if (act === "insert") {
+          setStatus("正在识别文字并插入…");
+          const result = await api.insertNote({ withText: true });
+          setStatus(result?.success ? `已插入「${result.title}」${result.withText ? "，含识别的文字" : ""}` : result?.error || "插入失败", !result?.success);
+        }
         if (act === "continue") api.continueChat(markdown);
       });
+      window.addEventListener("keydown", (event) => { if (event.key === "Escape") api.close(); });
     </script>
   </body>
 </html>

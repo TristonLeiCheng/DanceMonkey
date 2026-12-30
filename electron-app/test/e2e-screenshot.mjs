@@ -298,6 +298,28 @@ try {
   assert.equal((await control("status")).captures, 2);
   await choice.evaluate('setTimeout(() => document.querySelector("[data-act=close]").click(), 30); true');
   await waitFor(async () => !(await targets()).some(item => item.url.includes("screenshot-choice.html")), { process: electron });
+
+  // "插入到「笔记」": the note open in the workspace receives the capture through its own editor.
+  fs.writeFileSync(path.join(vault, '插入测试.md'), '# 插入测试\n\n正文\n');
+  await workspace.evaluate('document.querySelector(\'[data-action="section"][data-value="notes"]\').click()');
+  await waitFor(() => workspace.evaluate('Boolean(document.querySelector(\'[data-action="home-open"][data-path="插入测试.md"]\'))'), { process: electron });
+  await workspace.evaluate('document.querySelector(\'[data-action="home-open"][data-path="插入测试.md"]\').click()');
+  await waitFor(() => workspace.evaluate('Boolean(document.querySelector(".cm-content"))'), { process: electron });
+  await workspace.evaluate('window.lumen.screenshot.quick()');
+  choice = await connect((await findWindow("screenshot-choice.html")).webSocketDebuggerUrl);
+  await waitFor(() => choice.evaluate('!document.querySelector("#insertBtn").hidden'), { process: electron });
+  assert.equal(await choice.evaluate('document.querySelector("#insertBtn").textContent'), '插入到「插入测试」');
+  if (process.platform === 'darwin') {
+    await choice.evaluate('document.querySelector("[data-act=ocr]").click()');
+    await waitFor(() => choice.evaluate('/没有识别到文字|识别出/.test(document.querySelector("#status").textContent)'), { process: electron, timeout: 30000 });
+  }
+  if (process.env.DM_SCREENSHOT_CHOICE_PNG) fs.writeFileSync(process.env.DM_SCREENSHOT_CHOICE_PNG, Buffer.from((await choice.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  await choice.evaluate('document.querySelector("[data-act=insert]").click()');
+  await waitFor(() => fs.readFileSync(path.join(vault, '插入测试.md'), 'utf8').includes('](<images/DM_'), { process: electron, timeout: 30000 });
+  const inserted = fs.readFileSync(path.join(vault, '插入测试.md'), 'utf8');
+  assert.match(inserted, /^# 插入测试\n\n正文\n\n!\[DM_[^\]]+\]\(<images\/DM_[^>]+\.png>\)\n$/);
+  assertPng(path.join(vault, inserted.match(/<(images\/[^>]+)>/)[1]));
+  await waitFor(async () => !(await targets()).some(item => item.url.includes("screenshot-choice.html")), { process: electron });
   restorationConfirmed = (await control("restore")).restored;
   assert.equal(restorationConfirmed, true);
   console.log("Screenshot E2E passed: real camera UI, synthetic full/region capture, selection/editor windows, drawing, PNG save, ClipboardItem copy/read and original clipboard restoration.");

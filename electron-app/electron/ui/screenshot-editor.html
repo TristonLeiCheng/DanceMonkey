@@ -3,164 +3,84 @@
   <head>
     <meta charset="UTF-8" />
     <title>截图编辑</title>
+    <link rel="stylesheet" href="capture.css" />
     <style>
-      :root {
-        color-scheme: dark;
-        --bg: rgba(16, 17, 20, 0.95);
-        --panel: rgba(255, 255, 255, 0.04);
-        --line: rgba(255, 255, 255, 0.1);
-        --text: rgba(255, 255, 255, 0.92);
-        --muted: rgba(255, 255, 255, 0.52);
-        --accent: #bea16f;
-        --accent-bg: rgba(190, 161, 111, 0.2);
-        --danger: #d98078;
-      }
-      * { box-sizing: border-box; }
-      html, body {
-        margin: 0;
-        width: 100%;
-        height: 100%;
-        background: transparent;
-        color: var(--text);
-        font: 13px/1.4 "Segoe UI", "Microsoft YaHei", sans-serif;
-        overflow: hidden;
-      }
+      html, body { overflow: hidden; }
       .frame {
-        height: calc(100% - 16px);
-        margin: 8px;
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        background: var(--bg);
-        backdrop-filter: blur(24px);
-        display: grid;
-        grid-template-rows: 44px 48px 1fr 40px;
-        overflow: hidden;
+        position: absolute; inset: 10px;
+        display: grid; grid-template-rows: 46px 1fr 34px;
+        animation: rise 180ms ease-out;
       }
-      .titlebar {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 0 12px;
-        border-bottom: 1px solid var(--line);
-        -webkit-app-region: drag;
-      }
-      .titlebar strong {
-        font: 500 15px/1 Palatino Linotype, Palatino, KaiTi, serif;
-      }
-      .titlebar span { color: var(--muted); font-size: 12px; }
-      .close {
-        margin-left: auto;
-        -webkit-app-region: no-drag;
-        width: 28px;
-        height: 28px;
-        border: 0;
-        border-radius: 6px;
-        background: transparent;
-        color: var(--muted);
-        cursor: pointer;
-      }
-      .close:hover { background: rgba(217, 128, 120, 0.16); color: var(--danger); }
-      .toolbar {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 0 10px;
-        border-bottom: 1px solid var(--line);
-        overflow-x: auto;
-        -webkit-app-region: no-drag;
-      }
-      .toolbar button, .toolbar label.chip {
-        height: 30px;
-        padding: 0 10px;
-        border: 0;
-        border-radius: 7px;
-        background: rgba(255, 255, 255, 0.06);
-        color: var(--text);
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        white-space: nowrap;
-        font: inherit;
-      }
-      .toolbar button.active, .toolbar button.primary {
-        background: var(--accent-bg);
-        color: var(--accent);
-      }
-      .toolbar button:hover, .toolbar label.chip:hover { filter: brightness(1.08); }
-      .toolbar input[type="color"] {
-        width: 28px;
-        height: 28px;
-        border: 0;
-        background: transparent;
-        padding: 0;
-        cursor: pointer;
-      }
-      .toolbar input[type="range"] { width: 88px; }
-      .sep {
-        width: 1px;
-        height: 18px;
-        background: var(--line);
-        margin: 0 4px;
-      }
+      @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(0.99); } }
+      .titlebar { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; -webkit-app-region: drag; }
+      .titlebar strong { font-size: 14px; font-weight: 600; }
+      .titlebar span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .titlebar .icon-btn { margin-left: auto; -webkit-app-region: no-drag; }
+      /* The canvas fills the card; the toolbar floats over it as frosted glass. */
       .stage {
-        min-height: 0;
-        background: #0b0c0f;
-        display: grid;
-        place-items: center;
-        overflow: auto;
-        padding: 16px;
+        min-height: 0; display: flex; overflow: auto;
+        padding: 64px 18px 18px; margin: 0 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.28);
       }
-      .canvas-wrap {
-        position: relative;
-        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+      .canvas-wrap { margin: auto; flex: none; max-width: 100%; position: relative; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); border-radius: 4px; overflow: hidden; }
+      canvas { display: block; max-width: 100%; cursor: crosshair; }
+      .toolbar {
+        position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 5;
+        display: flex; align-items: center; gap: 4px; max-width: calc(100% - 40px);
+        padding: 4px; border-radius: 13px; overflow-x: auto; scrollbar-width: none;
+        -webkit-app-region: no-drag;
       }
-      canvas {
-        display: block;
-        max-width: 100%;
-        cursor: crosshair;
-      }
-      .status {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 0 14px;
-        border-top: 1px solid var(--line);
-        color: var(--muted);
-        font-size: 12px;
-      }
-      .status .right { margin-left: auto; }
-      .status.error { color: var(--danger); }
+      .toolbar::-webkit-scrollbar { display: none; }
+      .toolbar > * { flex: none; }
+      .toolbar .divider { margin: 0 3px; }
+      .toolbar .btn { height: 30px; padding: 0 10px; border-radius: 9px; }
+      .toolbar .icon-btn { width: 30px; height: 30px; }
+      .swatch { position: relative; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; cursor: pointer; }
+      .swatch:hover { background: var(--hover); }
+      .swatch::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch, #ff4d4f); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85), 0 1px 3px rgba(0, 0, 0, 0.4); }
+      .swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+      .range { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; color: var(--muted); }
+      .range input { -webkit-appearance: none; appearance: none; width: 74px; height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.22); }
+      .range input::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); cursor: pointer; }
+      .range .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+      .range .dot.big { width: 11px; height: 11px; }
+      .chip { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 999px; color: var(--muted); font-size: 12px; cursor: pointer; user-select: none; white-space: nowrap; }
+      .chip input { display: none; }
+      .chip:has(input:checked) { background: rgba(255, 255, 255, 0.14); color: var(--text); }
+      .chip:hover { color: var(--text); }
+      .status { display: flex; align-items: center; gap: 12px; padding: 0 18px; color: var(--muted); font-size: 12px; }
+      .status .right { margin-left: auto; color: var(--faint); }
     </style>
   </head>
   <body>
-    <div class="frame">
+    <div class="glass-card frame">
       <header class="titlebar">
-        <strong>截图编辑</strong>
+        <strong>编辑截图</strong>
         <span id="fileName"></span>
-        <button class="close" data-act="close" title="关闭">×</button>
+        <button class="icon-btn close" data-act="close" title="关闭" aria-label="关闭"><i data-icon="close"></i></button>
       </header>
-      <div class="toolbar">
-        <button class="active" data-tool="pen">画笔</button>
-        <button data-tool="mosaic">马赛克</button>
-        <button data-tool="rect">矩形</button>
-        <button data-tool="arrow">箭头</button>
-        <button data-act="undo">撤销</button>
-        <span class="sep"></span>
-        <input id="color" type="color" value="#ff4d4f" title="颜色" />
-        <label>粗细 <input id="size" type="range" min="2" max="40" value="6" /></label>
-        <span class="sep"></span>
-        <label class="chip"><input id="wmTime" type="checkbox" checked /> 时间戳</label>
-        <label class="chip"><input id="wmHost" type="checkbox" checked /> 电脑名</label>
-        <label class="chip"><input id="wmUser" type="checkbox" checked /> 账号</label>
-        <button data-act="apply-wm">应用水印</button>
-        <span class="sep"></span>
-        <button class="primary" data-act="copy">复制</button>
-        <button class="primary" data-act="save">保存图片</button>
-        <button data-act="note">保存到笔记</button>
-        <button data-act="analyze">AI 分析</button>
-      </div>
       <div class="stage">
+        <div class="toolbar glass" role="toolbar" aria-label="标注工具">
+          <div class="seg" role="group" aria-label="工具">
+            <button class="active" data-tool="pen" title="画笔"><i data-icon="pen"></i>画笔</button>
+            <button data-tool="mosaic" title="马赛克"><i data-icon="mosaic"></i>马赛克</button>
+            <button data-tool="rect" title="矩形"><i data-icon="rect"></i>矩形</button>
+            <button data-tool="arrow" title="箭头"><i data-icon="arrow"></i>箭头</button>
+          </div>
+          <button class="icon-btn" data-act="undo" title="撤销（⌘/Ctrl+Z）" aria-label="撤销"><i data-icon="undo"></i></button>
+          <span class="divider"></span>
+          <label class="swatch" title="颜色" id="swatch"><input id="color" type="color" value="#ff4d4f" aria-label="颜色" /></label>
+          <label class="range" title="粗细"><span class="dot"></span><input id="size" type="range" min="2" max="40" value="6" aria-label="粗细" /><span class="dot big"></span></label>
+          <span class="divider"></span>
+          <label class="chip" title="水印包含时间戳"><input id="wmTime" type="checkbox" checked />时间</label>
+          <label class="chip" title="水印包含电脑名"><input id="wmHost" type="checkbox" checked />电脑名</label>
+          <label class="chip" title="水印包含账号"><input id="wmUser" type="checkbox" checked />账号</label>
+          <button class="icon-btn" data-act="apply-wm" title="应用水印" aria-label="应用水印"><i data-icon="stamp"></i></button>
+          <span class="divider"></span>
+          <button class="icon-btn" data-act="analyze" title="AI 分析" aria-label="AI 分析"><i data-icon="ai"></i></button>
+          <button class="icon-btn" data-act="note" title="保存到笔记" aria-label="保存到笔记"><i data-icon="note"></i></button>
+          <button class="icon-btn" data-act="save" title="保存图片（⌘/Ctrl+S）" aria-label="保存图片"><i data-icon="save"></i></button>
+          <button class="btn primary" data-act="copy"><i data-icon="copy"></i>复制</button>
+        </div>
         <div class="canvas-wrap">
           <canvas id="board"></canvas>
         </div>
@@ -170,12 +90,15 @@
         <span class="right" id="metaText"></span>
       </div>
     </div>
+    <script src="capture-icons.js"></script>
     <script>
       const api = window.screenshotEditor;
       const board = document.getElementById("board");
       const ctx = board.getContext("2d");
       const colorEl = document.getElementById("color");
       const sizeEl = document.getElementById("size");
+      const syncSwatch = () => document.getElementById("swatch").style.setProperty("--swatch", colorEl.value);
+      colorEl.addEventListener("input", syncSwatch); syncSwatch();
       const statusText = document.getElementById("statusText");
       const metaText = document.getElementById("metaText");
 

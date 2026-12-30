@@ -32,6 +32,14 @@ export function hydrateImages(preview, resolveImage) {
     Promise.resolve().then(() => resolveImage(src)).then(url => { if (image.isConnected && url) image.src = url; }).catch(() => { image.title = '无法读取图片：' + src; });
   }
 }
+/** A screenshot inserted into a note: the image, then its recognized text as a quote. */
+// `existing` is the note text it is appended to: a blank line keeps it out of the last paragraph.
+export function captureMarkdown(imageMarkdown, text = '', existing = '') {
+  const lines = String(text || '').replace(/\r\n/g, '\n').trim();
+  const gap = /[^\n]\r?\n$/.test(existing) ? '\n' : '';
+  if (!lines) return gap + imageMarkdown;
+  return `${gap}${imageMarkdown}\n\n> 截图文字：\n${lines.split('\n').map(line => line.trim() ? `> ${line}` : '>').join('\n')}`;
+}
 export function imageInsertion(text, markdown, { from, to }) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const before = from && text[from - 1] !== '\n' ? eol + eol : '';

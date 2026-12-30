@@ -122,6 +122,15 @@ export async function startHtmlDocument({ api, root, note }) {
     }
   };
   api.note.onDiskChanged(() => error('源文件已在其他位置修改、移动或删除。可重新读取磁盘版本，或先另存当前内容。'));
+  api.onInsertCapture?.(async ({ name, bytes, text }) => {
+    if (locked() || editor.busy) throw new Error('文档正在保存或同步，请稍后再试。');
+    if (!editor.managed) throw new Error('当前 HTML 笔记为只读，请先转换为可编辑笔记。');
+    const [image] = await api.note.importImages([{ name: name || 'screenshot.png', bytes }]);
+    const base = editor.text();
+    editor.applyEdit({ base, from: base.length, to: base.length, insert: window.DMNoteImages.captureMarkdown(image.markdown, text), removed: '' });
+    status('已插入截图');
+    return { ok: true };
+  });
   api.note.onClose(async () => {
     closing = true; setInert();
     try { await save(); await save(); } catch (reason) { closing = false; setInert(); throw reason; }

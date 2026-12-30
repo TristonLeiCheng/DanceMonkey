@@ -83,6 +83,7 @@ contextBridge.exposeInMainWorld("lumen", {
   workspace: {
     inspect: (path, content, root) => ipcRenderer.invoke('workspace:inspect', path, content, root),
     linkMention: (source, target, root) => writeNotes('workspace:linkMention', { source, target, root }),
+    reportActive: (input) => ipcRenderer.send('workspace:active-note', input),
     inbox: {
       list: root => ipcRenderer.invoke('inboxTriage:list', root),
       suggest: input => ipcRenderer.invoke('inboxTriage:suggest', input),
@@ -396,6 +397,25 @@ contextBridge.exposeInMainWorld("lumen", {
     const listener = (_e, next) => cb(next);
     ipcRenderer.on("shell:mode", listener);
     return () => ipcRenderer.removeListener("shell:mode", listener);
+  },
+  // Screenshots inserted into the note shown in this window ("插入当前笔记").
+  onInsertCapture: (handler) => {
+    const listener = async (_event, payload) => {
+      try { ipcRenderer.send("note:insert-capture:done", { id: payload.id, ...(await handler(payload)) }); }
+      catch (error) { ipcRenderer.send("note:insert-capture:done", { id: payload.id, error: error?.message || "插入失败" }); }
+    };
+    ipcRenderer.on("note:insert-capture", listener);
+    return () => ipcRenderer.removeListener("note:insert-capture", listener);
+  },
+  vaultQa: {
+    ask: (input) => ipcRenderer.invoke("vaultQa:ask", input),
+    cancel: (requestId) => ipcRenderer.invoke("vaultQa:cancel", requestId),
+    save: (input) => writeNotes("vaultQa:save", input),
+    onEvent: (cb) => {
+      const listener = (_event, payload) => cb(payload);
+      ipcRenderer.on("vaultQa:event", listener);
+      return () => ipcRenderer.removeListener("vaultQa:event", listener);
+    },
   },
   onWorkspaceChanged: (cb) => {
     const listener = (_event, change) => cb(change);

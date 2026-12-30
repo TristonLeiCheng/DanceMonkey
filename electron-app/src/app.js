@@ -193,6 +193,7 @@
           globalChatHotkey: "Alt+Q",
           quickScreenshotHotkey: "Ctrl+Shift+S",
           regionScreenshotHotkey: "Ctrl+Shift+R",
+          captureTextHotkey: "Ctrl+Shift+Y",
           proxyForceEnabled: false,
           proxyForceMode: "manual",
           proxyPacUrl: "",

@@ -10,6 +10,7 @@ const SETTINGS_KEYS = [
   "globalChatHotkey",
   "quickScreenshotHotkey",
   "regionScreenshotHotkey",
+  "captureTextHotkey",
   "proxyForceEnabled",
   "aiNetworkMode",
   "networkProxyMode", "manualProxyProtocol", "manualProxyHost", "manualProxyPort", "manualProxyBypass",
@@ -31,6 +32,7 @@ const DEFAULT_SETTINGS = {
   globalChatHotkey: "Alt+Q",
   quickScreenshotHotkey: "Ctrl+Shift+S",
   regionScreenshotHotkey: "Ctrl+Shift+R",
+  captureTextHotkey: "Ctrl+Shift+Y",
   proxyForceEnabled: false,
   aiNetworkMode: "direct",
   networkProxyMode: "system",
@@ -124,6 +126,7 @@ function validateSettings(input = {}) {
     ["globalChatHotkey", "唤出面板快捷键"],
     ["quickScreenshotHotkey", "全屏截图快捷键"],
     ["regionScreenshotHotkey", "框选截图快捷键"],
+    ["captureTextHotkey", "摘录选中文字快捷键"],
   ];
   for (const [key, label] of hotkeys) {
     if (!parseHotkey(next[key])) {
@@ -134,7 +137,7 @@ function validateSettings(input = {}) {
     String(next[key]).toLowerCase().replace(/\s+/g, ""),
   );
   if (new Set(values).size !== values.length) {
-    throw new Error("三个快捷键不能重复。");
+    throw new Error("快捷键不能重复。");
   }
   if (next.proxyForceEnabled) {
     if (next.proxyForceMode === "pac") {

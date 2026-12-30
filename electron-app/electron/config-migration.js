@@ -4,6 +4,7 @@ const ALIASES = Object.fromEntries(
     "globalChatHotkey",
     "quickScreenshotHotkey",
     "regionScreenshotHotkey",
+    "captureTextHotkey",
     "proxyForceEnabled",
     "proxyForceMode",
     "proxyPacUrl",

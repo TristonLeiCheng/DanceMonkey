@@ -135,7 +135,7 @@
       "darwin"
     ],
     "files": {
-      "electron/main.js": "9a142aaa212a637983b727c3a8623b0a25be149e505b2310d15b248c62fe3b7d",
+      "electron/main.js": "387bfa137f721eae99b0cc39879e7169418cfa5dfcb789c3d5da0dd200a2d5d1",
       "electron/desktop-pet.js": "d5b46a16d7594603fd0167e5f05332edd1ad6026da08f0c733e92df8ab6780da",
       "electron/pet-motion.js": "4d1c715cceb95459198c0326ac9f776a665582584a3522217407f5807151103f",
       "electron/pet-carry.js": "7a0e1d0a9bdd4b8dba8a220bcaf4f082b42dd847a4bd23d5742b309730b6d758",
@@ -152,7 +152,7 @@
       "electron/reminders.js": "0bbc6d586ec23ec10308d82534fcbe01088ed6f42c3ef63311d42e846f20d970",
       "src/reminders-ui.js": "05edd2a982733c1bd675d06ef16592fd0f05feef1ebe3880464bd35d38ac224d",
       "electron/system-proxy.js": "8c06e187d27be22f561fa5f7f4608f78da998aecf7f149993903a4ec5229b6b4",
-      "electron/config-migration.js": "64399b1b2e64adba2e42aa9ef000056a91551e64461b608341b5dae052ace0e0",
+      "electron/config-migration.js": "846dfd38236b2ade69b1190667fc7b88874f7b944cb8c19f26ac0b4d8194f9dc",
       "electron/proxy-enforcement.js": "87428ea702a029193bb979c6e33794bb40c5fc4026ec38c0ee81dc648a3cf6da"
     }
   }

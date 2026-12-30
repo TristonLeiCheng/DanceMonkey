@@ -35,6 +35,7 @@
     "test:e2e:notes": "node test/e2e-note-editor.mjs",
     "test:e2e:html-notes": "node test/e2e-html-notes.mjs",
     "test:e2e:note-ai": "node test/e2e-note-ai.mjs",
+    "test:e2e:notes-organize": "node test/e2e-notes-organize.mjs",
     "test:e2e:project-ai": "node test/e2e-project-ai.mjs",
     "verify:project-ai": "electron tools/verify-project-ai.cjs"
   },

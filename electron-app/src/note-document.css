@@ -91,6 +91,13 @@
 .note-details-link strong { font-size: 12px; font-weight: 500; }
 .note-details-link small, .note-details-link span { font-size: 10px; color: var(--ws-muted); }
 .note-details-panel .note-details-link:disabled { opacity: .7; cursor: default; }
+.note-mention { position: relative; margin: 0 0 8px; }
+.note-details-panel .note-mention .note-details-link { margin: 0; padding-right: 74px; }
+.note-details-link .note-mention-snippet { font-size: 11px; color: var(--ws-text); opacity: .82; line-height: 1.5; }
+.note-mention-snippet mark { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--ws-accent, #6b8afd) 28%, transparent); color: inherit; }
+.note-details-panel .note-mention-link { position: absolute; top: 8px; right: 8px; padding: 3px 8px; border: 1px solid var(--ws-line); border-radius: 6px; background: transparent; color: var(--ws-text); font-size: 11px; cursor: pointer; }
+.note-details-panel .note-mention-link:hover:not(:disabled) { background: var(--ws-hover); }
+.note-details-panel .note-mention-link:disabled { opacity: .55; cursor: default; }
 .note-details-empty { padding: 8px; border: 1px dashed var(--ws-line); border-radius: 5px; }
 .note-details-rail button:focus-visible, .note-details-panel :is(button, textarea):focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
 @media (max-width: 1000px) { .note-details-panel { position: absolute; right: 44px; top: 0; bottom: 0; width: min(292px, calc(100% - 44px)); z-index: 8; box-shadow: -12px 0 24px #0002; } }

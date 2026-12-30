@@ -32,6 +32,7 @@ ipcRenderer.on("note:close-request", async () => {
 contextBridge.exposeInMainWorld("lumen", {
   note: {
     inspect: content => ipcRenderer.invoke('note:inspect', content),
+    linkMention: source => writeNotes('note:link-mention', source),
     openLinked: path => ipcRenderer.invoke('note:open-linked', path),
     importImages: (images, path, root) => writeNotes("note:import-images", images, path, root),
     image: (src, path, root) => ipcRenderer.invoke("note:image", src, path, root),
@@ -81,6 +82,13 @@ contextBridge.exposeInMainWorld("lumen", {
   },
   workspace: {
     inspect: (path, content, root) => ipcRenderer.invoke('workspace:inspect', path, content, root),
+    linkMention: (source, target, root) => writeNotes('workspace:linkMention', { source, target, root }),
+    inbox: {
+      list: root => ipcRenderer.invoke('inboxTriage:list', root),
+      suggest: input => ipcRenderer.invoke('inboxTriage:suggest', input),
+      cancel: requestId => ipcRenderer.invoke('inboxTriage:cancel', requestId),
+      apply: input => writeNotes('inboxTriage:apply', input),
+    },
     list: () => ipcRenderer.invoke("workspace:list"),
     read: (path) => ipcRenderer.invoke("workspace:read", path),
     write: (path, content, expected) => writeNotes("workspace:write", path, expected === undefined ? content : { text: content, expected }),

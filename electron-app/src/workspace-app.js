@@ -298,7 +298,20 @@
           const files = entries.filter(item => item.type === 'file' && (item.path === path || window.DMNotesHome.isPersonal(item))).map(item => ({ ...item, content: item.path === path ? text : item.content }));
           const file = entries.find(item => item.path === path);
           if (!file) throw new Error('笔记已不存在');
-          return { path, root: '浏览器预览/LumenVault', ...file, ...window.DMNoteDetails.model.buildRelations(files, path), omitted: 0, unreadable: 0 };
+          const mentions = window.DMNoteDetails.model.unlinkedMentions(files, path);
+          return { path, root: '浏览器预览/LumenVault', ...file, ...window.DMNoteDetails.model.buildRelations(files, path),
+            mentions: { items: mentions.items, total: mentions.total }, omitted: 0, unreadable: 0 };
+        },
+        linkMention: async (source, target) => {
+          const model = window.DMNoteDetails.model;
+          const file = entries.find(item => item.path === source);
+          const files = entries.filter(item => item.type === 'file').map(item => ({ ...item }));
+          const mention = model.findMentions(file?.content || '', model.mentionTerms(model.parseNote(files.find(item => item.path === target))))[0];
+          if (!mention) throw new Error('这篇笔记中已没有未链接的提及，请刷新后重试。');
+          const link = model.wikiLinkFor(files, source, target, mention.text);
+          file.content = file.content.slice(0, mention.start) + link + file.content.slice(mention.end);
+          file.updatedAt = Date.now();
+          return { path: source, link };
         },
         list: async () => ({ root: "浏览器预览/LumenVault", tree: buildTree() }),
         read: async (path) => entries.find((item) => item.path === path)?.content || "",
@@ -545,6 +558,7 @@
       palette: '<path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7c-.8-.5-.5-1.8.5-1.8H17a4 4 0 0 0 4-4A9 9 0 0 0 12 3Z"/><path d="M7 10h.01M10 6.5h.01M15 7h.01M17.5 11h.01"/>',
       trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
       vault: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8"/>',
+      more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
     };
     return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.folder}</svg>`;
   }
@@ -572,9 +586,9 @@
           <button class="tree-icon" data-action="appearance" title="${node.type === "file" ? `${noteTypeLabel(node.path)} · ` : ""}设置颜色和表情" aria-label="设置 ${attr(node.name)} 的颜色和表情" ${node.type === "file" ? `data-format="${window.DMNoteFormats.formatOf(node.path) || "md"}"` : ""} ${appearance.emoji ? "data-emoji" : ""}>${appearance.emoji ? esc(appearance.emoji) : node.type === "file" ? noteTypeIcon(node.path) : treeIcon(node.type)}</button>
           <button class="tree-name" data-action="tree-open" title="${attr(node.path)}">${esc(node.type === "file" ? window.DMNoteFormats.stripExtension(node.name) : node.name)}<span class="visually-hidden">（${node.type === "file" ? noteTypeLabel(node.path) : "文件夹"}）</span></button>
           <span class="tree-actions">
-            <button class="tree-action" data-action="appearance" title="颜色和表情" aria-label="设置 ${attr(node.name)} 的颜色和表情">${treeIcon("palette")}</button>
-            <button class="tree-action" data-action="rename" title="重命名" aria-label="重命名 ${attr(node.name)}">${treeIcon("edit")}</button>
-            <button class="tree-action danger" data-action="delete" title="删除" aria-label="删除 ${attr(node.name)}">${treeIcon("trash")}</button>
+            ${node.type === "folder" ? `<button class="tree-action" data-action="tree-new-file" title="在此文件夹新建笔记" aria-label="在 ${attr(node.name)} 中新建笔记">${treeIcon("newFile")}</button>
+            <button class="tree-action" data-action="tree-new-folder" title="在此文件夹新建子文件夹" aria-label="在 ${attr(node.name)} 中新建子文件夹">${treeIcon("newFolder")}</button>` : ""}
+            <button class="tree-action" data-action="tree-more" title="更多" aria-label="${attr(node.name)} 的更多操作" aria-haspopup="menu" aria-expanded="false">${treeIcon("more")}</button>
           </span>
         </div>`;
         const children =
@@ -679,7 +693,7 @@
             <button class="ws-mode" data-action="pkb-note" title="从模板创建笔记、日记、会议或人物档案">模板</button>
             <button class="ws-mode" data-action="pkb-search" title="搜索笔记正文">全文搜索</button>
           </div>` : ""}
-          ${api.workspace.unusedImages ? `<div class="ws-vault-tools"><button class="ws-mode" data-action="clean-images" title="找出没有任何笔记使用的图片，确认后移到废纸篓">清理未使用的图片</button></div>` : ""}
+          ${api.workspace.unusedImages || api.workspace.inbox ? `<div class="ws-vault-tools">${api.workspace.inbox ? `<button class="ws-mode" data-action="inbox-triage" title="让 AI 为收件箱中的笔记建议归档位置、标题、链接和任务，确认后执行">整理收件箱</button>` : ""}${api.workspace.unusedImages ? `<button class="ws-mode" data-action="clean-images" title="找出没有任何笔记使用的图片，确认后移到废纸篓">清理未使用的图片</button>` : ""}</div>` : ""}
           <div class="ws-vault-path" title="${attr(vaultRoot)}">${esc(vaultRoot)}</div>
             </div>
           </details>
@@ -719,7 +733,7 @@
                   <div class="ws-editor-resizer" role="separator" aria-label="调整编辑与预览宽度" tabindex="0"></div>
                   <article class="ws-preview">${renderMarkdown(content)}</article>
                 </div>${window.DMNoteDetails.markup()}</div>`
-              : window.DMNotesHome.render({ tree, vaultRoot, query: homeQuery, sort: homeSort, fullText: Boolean(api.pkb) })
+              : window.DMNotesHome.render({ tree, vaultRoot, query: homeQuery, sort: homeSort, fullText: Boolean(api.pkb), inbox: Boolean(api.workspace.inbox) })
           }
         </section>`
             : `<section class="ws-main module-main" id="module-root">${
@@ -775,6 +789,7 @@
       </div>
     </main>${!isNotes && modulesReady ? modulesInstance.renderModal() : ""}`;
     bindShell();
+    dialog?.remount?.();
     const currentTree = root.querySelector('.ws-tree');
     const position = treeScrollByVault.get(vaultRoot);
     if (currentTree && position) { currentTree.scrollTop = position.top; currentTree.scrollLeft = position.left; }
@@ -891,6 +906,7 @@
         root.querySelector('.hx-external')?.toggleAttribute('hidden', editor.managed);
       }),
       inspect: text => api.workspace.inspect(path, text, origin), save: saveActive, openNote: openFile,
+      linkMention: api.workspace.linkMention ? source => api.workspace.linkMention(source, path, origin) : null,
       ai: { api, getText: () => editor.text(), getSavedText: () => savedContent, getSelection: () => editor.selection(),
         canEdit: () => editor.managed && writable(), applyEdit: change => editor.applyEdit(change) },
       onDraft: () => {
@@ -926,6 +942,8 @@
         const handled = await modulesInstance.handleClick(event, setSection);
         if (handled) return;
       }
+      const treeMenu = root.querySelector(".tree-menu");
+      if (treeMenu && !event.target.closest(".tree-menu") && !event.target.closest('[data-action="tree-more"]')) closeTreeMenu();
       const options = root.querySelector(".ws-vault-options[open]");
       if (options && !event.target.closest(".ws-vault-options")) options.open = false;
       const control = event.target.closest("[data-action]");
@@ -944,6 +962,7 @@
       if (action === "pkb-note") { await openPkbNote(); return; }
       if (action === "pkb-search") { openPkbSearch(); return; }
       if (action === "clean-images") { await openImageCleanup(); return; }
+      if (action === "inbox-triage") { await openInboxTriage(); return; }
       if (action === "notes-home") { try { await setSection("notes"); } catch (error) { alert(error?.message || "无法返回主页，请先保存笔记。"); } return; }
       if (action === "home-new") { openHomeNote(control.dataset.value); return; }
       if (action === "home-open") { try { await openFile(control.dataset.path); } catch (error) { alert(error?.message || "无法打开笔记，请刷新主页。"); } return; }
@@ -997,6 +1016,22 @@
         renderShell();
       }
 
+      if (action === "tree-menu-item") {
+        const menu = control.closest(".tree-menu");
+        const { path, type } = menu.dataset;
+        closeTreeMenu();
+        runTreeCommand(control.dataset.value, path, type);
+        return;
+      }
+      if (["tree-more", "tree-new-file", "tree-new-folder"].includes(action)) {
+        const row = control.closest(".tree-row");
+        if (action === "tree-more") {
+          const open = root.querySelector(".tree-menu")?.dataset.path === row.dataset.path;
+          closeTreeMenu();
+          if (!open) openTreeMenu(row, control.getBoundingClientRect());
+        } else runTreeCommand(action === "tree-new-file" ? "new-file" : "new-folder", row.dataset.path, row.dataset.type);
+        return;
+      }
       if (["tree-open", "tree-toggle", "rename", "delete", "appearance"].includes(action)) {
         const row = control.closest(".tree-row");
         const path = row.dataset.path;
@@ -1023,6 +1058,13 @@
         if (action === "delete") openDialog("delete", path, type);
         if (action === "appearance") openAppearance(path);
       }
+    };
+
+    root.oncontextmenu = (event) => {
+      const row = event.target.closest(".ws-tree .tree-row");
+      if (!row || syncPaused || vaultSwitching) return;
+      event.preventDefault();
+      openTreeMenu(row, { left: event.clientX, right: event.clientX, top: event.clientY, bottom: event.clientY }, { atPointer: true });
     };
 
     const vaultSelect = root.querySelector(".ws-vault-select");
@@ -1104,6 +1146,7 @@
           replaceText(raw); await saveActive();
         }),
         inspect: text => api.workspace.inspect(path, text, origin), save: saveActive, openNote: openFile,
+        linkMention: api.workspace.linkMention ? source => api.workspace.linkMention(source, path, origin) : null,
         ai: { api, getText: () => markdownEditor ? markdownEditor.text() : editor ? editor.value : content,
           getSavedText: () => savedContent,
           getSelection: () => markdownEditor ? markdownEditor.selection() : { from: editor?.selectionStart || 0, to: editor?.selectionEnd || 0 },
@@ -1577,6 +1620,169 @@
     };
   }
 
+  // ---------- AI inbox triage ----------
+  async function openInboxTriage() {
+    if (!api.workspace.inbox || syncPaused || vaultSwitching) return;
+    const origin = vaultRoot;
+    let listing;
+    try { await saveActive(); listing = await api.workspace.inbox.list(origin); }
+    catch (error) { alert(error?.message || "无法读取收件箱"); return; }
+    if (syncPaused || vaultSwitching || origin !== vaultRoot) return;
+    closeDialog(); closePalette();
+    const MAX = 15;
+    const state = { step: "pick", selected: new Set(listing.items.slice(0, 10).map(item => item.path)), suggestions: [], folders: [], results: [], error: "", requestId: "" };
+    const current = dialog = { kind: "inbox-triage", returnFocus: document.activeElement,
+      onClose: () => { if (state.requestId) void api.workspace.inbox.cancel(state.requestId); state.requestId = ""; } };
+    const stale = () => dialog !== current || syncPaused || vaultSwitching || origin !== vaultRoot;
+    const parentOf = file => file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "";
+    const stemOf = file => window.DMNoteFormats.stripExtension(file.split("/").pop());
+    const when = time => time ? new Date(time).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "";
+    let form = null;
+    // Refreshing the tree re-renders the page; the dialog mounts again afterwards.
+    function mount() {
+      root.insertAdjacentHTML("beforeend", `<div class="ws-dialog-backdrop"><form class="ws-dialog ws-triage-dialog" role="dialog" aria-modal="true" aria-label="整理收件箱"></form></div>`);
+      form = root.querySelector(".ws-triage-dialog");
+      form.onchange = onChange; form.onclick = onClick; form.onsubmit = onSubmit;
+    }
+
+    function pickView() {
+      if (!listing.items.length) return `<p>收件箱是空的${listing.skipped ? `（另有 ${listing.skipped} 篇标记为敏感或位于受保护目录，不会发送给 AI）` : ""}。收件箱包括 ${listing.roots.map(esc).join("、") || "快速便签与截图目录"}。</p>`;
+      return `<p>选择要整理的笔记（每次最多 ${MAX} 篇）。AI 会建议归档文件夹、更清晰的标题、相关笔记链接和待办任务，确认后才会执行。</p>
+        <p class="ws-triage-privacy">将发送所选笔记的正文（每篇最多 4,000 字）、笔记库的文件夹列表和其他笔记的路径给已配置的 AI 服务。${listing.skipped ? `${listing.skipped} 篇敏感或受保护的笔记已排除。` : ""}</p>
+        <label class="ws-clean-all"><input type="checkbox" data-triage-all ${state.selected.size === Math.min(MAX, listing.items.length) ? "checked" : ""}> 选择最近 ${Math.min(MAX, listing.items.length)} 篇</label>
+        <div class="ws-clean-list ws-triage-list">${listing.items.map(item => `<label><input type="checkbox" name="note" value="${attr(item.path)}" ${state.selected.has(item.path) ? "checked" : ""} ${!state.selected.has(item.path) && state.selected.size >= MAX ? "disabled" : ""}>
+          <span title="${attr(item.path)}"><b>${esc(item.title)}</b>${item.excerpt ? ` · ${esc(item.excerpt)}` : ""}</span><small>${when(item.updatedAt)}</small></label>`).join("")}</div>
+        <p class="ws-triage-count">已选 ${state.selected.size} 篇${listing.total > listing.items.length ? `，收件箱共 ${listing.total} 篇，仅显示最近 ${listing.items.length} 篇` : ""}</p>`;
+    }
+    function folderOptions(selected) {
+      const options = new Set(["", ...state.folders]);
+      if (selected) options.add(selected);
+      return [...options].map(folder => `<option value="${attr(folder)}" ${folder === selected ? "selected" : ""}>${folder ? esc(folder) : "根目录"}</option>`).join("");
+    }
+    function reviewView() {
+      return `<p>逐项确认 AI 的建议，取消勾选的项目不会执行。执行前每篇笔记都会先保存一个历史版本。</p>
+        <div class="ws-triage-cards">${state.suggestions.map((item, index) => {
+          const parent = item.move ? item.move.parent : parentOf(item.path);
+          const nothing = !item.move && !item.rename && !item.links.length && !item.tasks.length;
+          return `<section class="ws-triage-card" data-index="${index}">
+            <header><div><strong>${esc(item.title)}</strong><small>${esc(item.path)}</small></div><label class="ws-triage-skip"><input type="checkbox" data-triage-skip ${nothing ? "checked" : ""}> 跳过</label></header>
+            ${item.reason ? `<p class="ws-triage-reason">${esc(item.reason)}</p>` : ""}
+            <label class="ws-triage-row"><input type="checkbox" data-triage-move ${item.move ? "checked" : ""}><span>移动到</span>
+              <select data-triage-parent aria-label="目标文件夹">${folderOptions(parent)}</select>
+              <input data-triage-new-folder value="${attr(item.move?.newFolder || "")}" placeholder="新建子文件夹（可选）" aria-label="新建子文件夹"></label>
+            <label class="ws-triage-row"><input type="checkbox" data-triage-rename ${item.rename ? "checked" : ""}><span>重命名为</span>
+              <input data-triage-title value="${attr(item.rename || stemOf(item.path))}" aria-label="新标题"></label>
+            ${item.links.map(link => `<label class="ws-triage-row"><input type="checkbox" data-triage-link value="${attr(link.path)}" checked><span>添加链接</span><code title="${attr(link.path)}">[[${esc(link.title)}]]</code></label>`).join("")}
+            ${item.tasks.map(task => `<label class="ws-triage-row"><input type="checkbox" data-triage-task checked><span>创建任务</span><input data-triage-task-text value="${attr(task)}" aria-label="任务标题"></label>`).join("")}
+          </section>`;
+        }).join("")}</div>`;
+    }
+    function doneView() {
+      const ok = state.results.filter(item => !item.error);
+      return `<p>已整理 ${ok.length} 篇笔记${state.results.length > ok.length ? `，${state.results.length - ok.length} 篇未完成` : ""}。如需撤回，可在笔记的「历史」中恢复“整理收件箱前”的版本。</p>
+        <div class="ws-clean-list ws-triage-results">${state.results.map(item => `<div class="${item.error ? "failed" : ""}"><b>${item.error ? "✕" : "✓"} ${esc(stemOf(item.newPath || item.path))}</b>
+          <small>${item.error ? esc(item.error) : esc(item.done.join("，") || "无变化")}</small></div>`).join("")}</div>`;
+    }
+    function selectedChanges() {
+      return [...form.querySelectorAll(".ws-triage-card")].map(card => {
+        const item = state.suggestions[Number(card.dataset.index)];
+        if (card.querySelector("[data-triage-skip]").checked) return null;
+        const change = { path: item.path, move: null, rename: "", links: [], tasks: [] };
+        if (card.querySelector("[data-triage-move]").checked) {
+          const parent = card.querySelector("[data-triage-parent]").value, newFolder = card.querySelector("[data-triage-new-folder]").value.trim();
+          if (newFolder || parent !== parentOf(item.path)) change.move = { parent, newFolder };
+        }
+        if (card.querySelector("[data-triage-rename]").checked) {
+          const title = card.querySelector("[data-triage-title]").value.trim();
+          if (title && title !== stemOf(item.path)) change.rename = title;
+        }
+        change.links = [...card.querySelectorAll("[data-triage-link]:checked")].map(box => box.value);
+        change.tasks = [...card.querySelectorAll("[data-triage-task]")].filter(box => box.checked)
+          .map(box => box.closest("label").querySelector("[data-triage-task-text]").value.trim()).filter(Boolean);
+        return change.move || change.rename || change.links.length || change.tasks.length ? change : null;
+      }).filter(Boolean);
+    }
+    function render({ focus = true } = {}) {
+      const busy = state.step === "thinking" || state.step === "applying";
+      const body = state.step === "pick" ? pickView() : state.step === "thinking" ? `<p class="ws-triage-wait" role="status">AI 正在阅读 ${state.selected.size} 篇笔记并生成建议…</p>`
+        : state.step === "applying" ? `<p class="ws-triage-wait" role="status">正在整理…</p>` : state.step === "review" ? reviewView() : doneView();
+      const primary = state.step === "pick" && listing.items.length ? `<button type="submit" class="ws-btn primary" ${state.selected.size ? "" : "disabled"}>生成整理建议</button>`
+        : state.step === "review" ? `<button type="submit" class="ws-btn primary">应用所选</button>` : state.step === "done" ? `<button type="submit" class="ws-btn primary">完成</button>` : "";
+      const secondary = state.step === "thinking" ? `<button type="button" class="ws-btn" data-triage-cancel>取消</button>`
+        : state.step === "review" ? `<button type="button" class="ws-btn" data-triage-back>重新选择</button><button type="button" class="ws-btn" data-triage-cancel>取消</button>`
+        : state.step === "pick" ? `<button type="button" class="ws-btn" data-triage-cancel>${listing.items.length ? "取消" : "关闭"}</button>` : "";
+      form.innerHTML = `<strong>整理收件箱</strong>${body}
+        <p class="module-error" role="alert" ${state.error ? "" : "hidden"}>${esc(state.error)}</p>
+        <div class="ws-dialog-actions">${secondary}${primary}</div>`;
+      form.setAttribute("aria-busy", String(busy));
+      if (focus) (form.querySelector('[type="submit"]') || form.querySelector("[data-triage-cancel]"))?.focus({ preventScroll: true });
+    }
+    function onChange(event) {
+      if (state.step !== "pick") return;
+      if (event.target.matches("[data-triage-all]")) {
+        state.selected = new Set(event.target.checked ? listing.items.slice(0, MAX).map(item => item.path) : []);
+      } else if (event.target.name === "note") {
+        if (event.target.checked) state.selected.add(event.target.value); else state.selected.delete(event.target.value);
+      } else return;
+      const top = form.querySelector(".ws-triage-list")?.scrollTop || 0;
+      const focused = event.target.matches("[data-triage-all]") ? "[data-triage-all]" : `[name="note"][value="${CSS.escape(event.target.value)}"]`;
+      render({ focus: false });
+      const list = form.querySelector(".ws-triage-list"); if (list) list.scrollTop = top;
+      form.querySelector(focused)?.focus({ preventScroll: true });
+    }
+    function onClick(event) {
+      if (event.target.closest("[data-triage-cancel]")) { closeDialog(); return; }
+      if (event.target.closest("[data-triage-back]")) { state.step = "pick"; state.error = ""; render(); }
+    }
+    async function onSubmit(event) {
+      event.preventDefault();
+      if (stale()) return;
+      if (state.step === "done") { closeDialog(); return; }
+      if (state.step === "pick") {
+        if (!state.selected.size) return;
+        state.step = "thinking"; state.error = "";
+        const requestId = state.requestId = `inbox-triage-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        render();
+        try {
+          const result = await api.workspace.inbox.suggest({ root: origin, paths: listing.items.map(item => item.path).filter(file => state.selected.has(file)), requestId });
+          if (stale() || state.requestId !== requestId) return;
+          state.suggestions = result.items; state.folders = result.folders; state.step = "review";
+        } catch (error) {
+          if (stale() || state.requestId !== requestId) return;
+          state.step = "pick"; state.error = error?.message || "生成建议失败，请重试";
+        }
+        state.requestId = "";
+        render();
+        return;
+      }
+      if (state.step === "review") {
+        const items = selectedChanges();
+        if (!items.length) { state.error = "没有选中任何操作。"; render(); return; }
+        state.step = "applying"; state.error = ""; current.busy = true; render();
+        try {
+          await saveActive();
+          const result = await api.workspace.inbox.apply({ root: origin, items });
+          state.results = result.results; state.step = "done";
+        } catch (error) { state.step = "review"; state.error = error?.message || "整理失败，请重试"; }
+        current.busy = false;
+        if (origin === vaultRoot) {
+          const moved = state.results.find(item => item.path === activePath && !item.error);
+          if (moved && activePath) {
+            activePath = moved.newPath; selectedPath = moved.newPath;
+            content = savedContent = await api.workspace.read(activePath).catch(() => content);
+          }
+          if (state.step === "done") await refreshTree(activePath).catch(() => {});
+        }
+        if (dialog !== current) return;
+        current.remount();
+        render();
+      }
+    }
+    current.remount = () => { if (!form?.isConnected) { mount(); if (state.step) render(); } };
+    mount();
+    render();
+  }
+
   function openPkbSearch(initialQuery = "") {
     if (!api.pkb || syncPaused || vaultSwitching) return;
     closeDialog();
@@ -1741,6 +1947,75 @@
     if (!form.contains(document.activeElement)) emojiInput.focus();
   }
 
+  // Row commands shared by the hover buttons, the ··· menu and the right-click menu.
+  function runTreeCommand(command, path, type) {
+    if (command === "new-file" || command === "new-folder") {
+      selectedPath = path;
+      openDialog(command === "new-file" ? "file" : "folder", "", "", path);
+      return;
+    }
+    selectedPath = path;
+    root.querySelectorAll(".tree-row.active").forEach(row => row.classList.toggle("active", row.dataset.path === path));
+    if (command === "appearance") openAppearance(path);
+    if (command === "rename") openDialog("rename", path, type);
+    if (command === "delete") openDialog("delete", path, type);
+  }
+
+  function closeTreeMenu({ restoreFocus = false } = {}) {
+    window.removeEventListener("resize", closeTreeMenuOnly);
+    root.querySelector(".ws-tree")?.removeEventListener("scroll", closeTreeMenuOnly);
+    const menu = root.querySelector(".tree-menu");
+    if (!menu) return;
+    const row = [...root.querySelectorAll(".tree-row")].find(item => item.dataset.path === menu.dataset.path);
+    row?.classList.remove("menu-open");
+    const trigger = row?.querySelector('[data-action="tree-more"]');
+    trigger?.setAttribute("aria-expanded", "false");
+    menu.remove();
+    if (restoreFocus) trigger?.focus({ preventScroll: true });
+  }
+  function closeTreeMenuOnly() { closeTreeMenu(); }
+
+  function openTreeMenu(row, anchor, { atPointer = false } = {}) {
+    closeTreeMenu();
+    const { path, type } = row.dataset;
+    const node = flatten(tree).find(item => item.path === path);
+    if (!node) return;
+    const label = type === "file" ? window.DMNoteFormats.stripExtension(node.name) : node.name;
+    const item = (value, icon, text, danger = false) =>
+      `<button type="button" role="menuitem" tabindex="-1" class="${danger ? "danger" : ""}" data-action="tree-menu-item" data-value="${value}">${treeIcon(icon)}<span>${text}</span></button>`;
+    root.insertAdjacentHTML("beforeend", `<div class="tree-menu" role="menu" aria-label="${attr(label)} 的操作" data-path="${attr(path)}" data-type="${type}">
+      ${type === "folder" ? `${item("new-file", "newFile", "新建笔记")}${item("new-folder", "newFolder", "新建子文件夹")}<div class="tree-menu-separator" role="separator"></div>` : ""}
+      ${item("appearance", "palette", "颜色和表情")}
+      ${item("rename", "edit", "重命名或移动")}
+      <div class="tree-menu-separator" role="separator"></div>
+      ${item("delete", "trash", "删除", true)}
+    </div>`);
+    const menu = root.querySelector(".tree-menu");
+    row.classList.add("menu-open");
+    row.querySelector('[data-action="tree-more"]')?.setAttribute("aria-expanded", "true");
+    // Fixed positioning escapes the tree's scroll clipping; keep the menu inside the window.
+    const { width, height } = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(atPointer ? anchor.left : anchor.right - width, window.innerWidth - width - 8));
+    const below = anchor.bottom + 4;
+    const top = below + height > window.innerHeight - 8 ? Math.max(8, anchor.top - height - 4) : below;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    const items = () => [...menu.querySelectorAll('[role="menuitem"]')];
+    menu.onkeydown = (event) => {
+      const list = items();
+      const index = list.indexOf(document.activeElement);
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeTreeMenu({ restoreFocus: true }); }
+      else if (event.key === "ArrowDown") { event.preventDefault(); list[(index + 1) % list.length].focus(); }
+      else if (event.key === "ArrowUp") { event.preventDefault(); list[(index - 1 + list.length) % list.length].focus(); }
+      else if (event.key === "Home") { event.preventDefault(); list[0].focus(); }
+      else if (event.key === "End") { event.preventDefault(); list[list.length - 1].focus(); }
+      else if (event.key === "Tab") closeTreeMenu();
+    };
+    window.addEventListener("resize", closeTreeMenuOnly);
+    root.querySelector(".ws-tree")?.addEventListener("scroll", closeTreeMenuOnly, { passive: true });
+    items()[0]?.focus({ preventScroll: true });
+  }
+
   function openDialog(kind, target = "", targetType = "", parent = selectedFolder()) {
     if (kind === 'rename') parent = target.includes('/') ? target.slice(0, target.lastIndexOf('/')) : '';
     dialog = { kind, target, targetType, parent };
@@ -1792,6 +2067,8 @@
   }
 
   function closeDialog() {
+    if (dialog?.busy) return;
+    dialog?.onClose?.();
     const returnFocus = dialog?.returnFocus;
     root.querySelector(".ws-dialog-backdrop")?.remove();
     dialog = null;
@@ -1916,6 +2193,8 @@
       openPalette();
     }
     if (event.key === "Escape") {
+      const treeMenu = root.querySelector(".tree-menu");
+      if (treeMenu && !event.target.closest(".tree-menu") && !event.target.closest('[data-action="tree-more"]')) closeTreeMenu();
       const options = root.querySelector(".ws-vault-options[open]");
       if (options) { options.open = false; options.querySelector("summary").focus(); return; }
       if (dialog) closeDialog();

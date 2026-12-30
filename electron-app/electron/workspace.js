@@ -5,7 +5,7 @@ const { getPkbPaths, createPkb } = require("./pkb");
 const notesHome = require("../src/notes-home");
 const noteAppearance = require("../src/note-appearance");
 const quickNoteTypes = require('../src/quick-note-types');
-const { inspectWorkspace } = require('./note-inspector');
+const { inspectWorkspace, linkMention } = require('./note-inspector');
 const { cleanSources, withLinks } = require('../src/note-references');
 const noteFormats = require('../src/note-formats');
 const htmlNotes = require('../src/html-note-model');
@@ -360,6 +360,8 @@ function createWorkspace(notesRootPath, { initializeQuickNotes = true, noteHisto
   return {
     root,
     inspect(relativePath, content) { return inspectWorkspace(this, relativePath, content); },
+    /** Links the first unlinked mention of `targetPath` inside `sourcePath`. */
+    linkMention(sourcePath, targetPath) { return linkMention(this, sourcePath, targetPath); },
     list() {
       ensureRoot();
       return readTree();

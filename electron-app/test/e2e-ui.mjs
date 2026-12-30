@@ -189,6 +189,32 @@ try {
   await waitFor(() => evaluate(`Boolean(document.querySelector('.tree-row[data-path="工作资料/会议记录"]'))`), { process: electron });
   await evaluate(`document.querySelector('[data-action="new-file"]').click(); document.querySelector('.ws-dialog-input').value = '本周计划'; document.querySelector('[data-dialog="confirm-md"]').click()`);
   await findDocument('本周计划.md');
+  // Folder rows create children directly; colour, rename and delete live in the ··· menu.
+  const meetingRow = `document.querySelector('.tree-row[data-path="工作资料/会议记录"]')`;
+  assert.deepEqual(await evaluate(`[...${meetingRow}.querySelectorAll('.tree-action')].map(b => b.dataset.action)`), ["tree-new-file", "tree-new-folder", "tree-more"]);
+  assert.deepEqual(await evaluate(`[...document.querySelector('.tree-row[data-type="file"]').querySelectorAll('.tree-action')].map(b => b.dataset.action)`), ["tree-more"]);
+  await evaluate(`document.querySelector('[data-action="select-root"]').click(); ${meetingRow}.querySelector('[data-action="tree-new-folder"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('.ws-parent-select').value`), "工作资料/会议记录");
+  await evaluate(`document.querySelector('.ws-dialog-input').value = '归档'; document.querySelector('[data-dialog="confirm"]').click()`);
+  await waitFor(() => evaluate(`Boolean(document.querySelector('.tree-row[data-path="工作资料/会议记录/归档"]'))`), { process: electron });
+  await evaluate(`document.querySelector('.tree-row[data-path="工作资料/会议记录/归档"] [data-action="tree-new-file"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('.ws-parent-select').value`), "工作资料/会议记录/归档");
+  await evaluate(`document.querySelector('[data-dialog="cancel"]').click()`);
+  await evaluate(`document.querySelector('.tree-row[data-path="工作资料/会议记录/归档"] [data-action="tree-more"]').click()`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.tree-menu [role="menuitem"]')].map(b => b.dataset.value)`), ["new-file", "new-folder", "appearance", "rename", "delete"]);
+  assert.equal(await evaluate(`document.activeElement?.dataset.value`), "new-file");
+  if (process.env.DM_E2E_TREE_MENU_SCREENSHOT) {
+    await evaluate(`document.querySelector('.tree-row[data-path="工作资料/会议记录"]').classList.add('menu-open')`);
+    const capture = await send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(process.env.DM_E2E_TREE_MENU_SCREENSHOT, Buffer.from(capture.result.data, "base64"));
+    await evaluate(`document.querySelector('.tree-row[data-path="工作资料/会议记录"]').classList.remove('menu-open')`);
+  }
+  await evaluate(`document.querySelector('.tree-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  assert.equal(await evaluate(`!document.querySelector('.tree-menu') && document.activeElement?.dataset.action === 'tree-more'`), true);
+  await evaluate(`document.querySelector('.tree-row[data-path="工作资料/会议记录/归档"] .tree-name').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 200 }))`);
+  await evaluate(`document.querySelector('.tree-menu [data-value="delete"]').click()`);
+  await evaluate(`document.querySelector('[data-dialog="confirm"]').click()`);
+  await waitFor(() => evaluate(`!document.querySelector('.tree-row[data-path="工作资料/会议记录/归档"]')`), { process: electron });
   await evaluate(`document.querySelector('[data-action="select-root"]').click(); document.querySelector('[data-action="new-folder"]').click()`);
   assert.equal(await evaluate(`document.querySelector('.ws-parent-select').value`), "");
   await evaluate(`document.querySelector('[data-dialog="cancel"]').click()`);

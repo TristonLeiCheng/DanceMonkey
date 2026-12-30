@@ -148,4 +148,33 @@
 .ws-clean-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-clean-list small { color: var(--ws-muted); white-space: nowrap; }
 .workspace-root .ws-clean-dialog .ws-clean-all { display: flex; justify-content: flex-start; width: auto; }
+.workspace-root .ws-triage-dialog { width: min(640px, calc(100% - 32px)); max-height: min(86vh, 760px); display: flex; flex-direction: column; overflow: hidden; }
+.ws-triage-dialog > p { margin: 8px 0; font-size: 12px; line-height: 1.6; color: var(--ws-muted); }
+.ws-triage-dialog .ws-triage-privacy { padding: 8px 10px; border-radius: 8px; background: var(--ws-hover); }
+.ws-triage-dialog .ws-triage-list { flex: 1 1 auto; max-height: none; min-height: 80px; }
+.ws-triage-list label { grid-template-columns: auto minmax(0, 1fr) auto; }
+.ws-triage-list span { color: var(--ws-muted); }
+.ws-triage-list span b { color: var(--ws-text); font-weight: 500; }
+.ws-triage-dialog .ws-triage-count { margin: 6px 0 0; }
+.ws-triage-dialog .ws-triage-wait { padding: 28px 0; text-align: center; }
+.ws-triage-cards { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; gap: 10px; padding-right: 2px; }
+.ws-triage-card { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--ws-line); border-radius: 10px; }
+.ws-triage-card header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.ws-triage-card header div { display: grid; gap: 2px; min-width: 0; }
+.ws-triage-card header strong { font-size: 13px; font-weight: 600; }
+.ws-triage-card header small { font-size: 11px; color: var(--ws-muted); overflow-wrap: anywhere; }
+.ws-triage-card:has([data-triage-skip]:checked) > :not(header) { opacity: .4; pointer-events: none; }
+.ws-triage-skip { display: flex; gap: 6px; align-items: center; flex: none; font-size: 12px; color: var(--ws-muted); }
+.ws-triage-reason { margin: 0; font-size: 12px; line-height: 1.55; color: var(--ws-muted); }
+.ws-triage-row { display: flex; gap: 8px; align-items: center; min-height: 28px; font-size: 12px; }
+.ws-triage-row > span { flex: none; width: 56px; color: var(--ws-muted); }
+.ws-triage-row select, .ws-triage-row input:not([type="checkbox"]) { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--ws-line); border-radius: 6px; background: transparent; color: var(--ws-text); font: inherit; font-size: 12px; }
+.ws-triage-row select option { color: #1f2328; }
+.ws-triage-row code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.ws-triage-results > div { display: grid; gap: 2px; padding: 7px 10px; font-size: 12px; border-bottom: 1px solid var(--ws-line); }
+.ws-triage-results > div:last-child { border-bottom: 0; }
+.ws-triage-results small { color: var(--ws-muted); }
+.ws-triage-results .failed b { color: var(--ws-danger); }
+.workspace-root .ws-triage-dialog input[type="checkbox"] { flex: none; width: 15px; height: 15px; min-width: 0; margin: 0; padding: 0; accent-color: var(--ws-accent); }
+.notes-home-header-actions { display: flex; gap: 8px; flex: none; }
 .workspace-root .ws-clean-dialog input[type="checkbox"] { flex: none; width: 15px; height: 15px; min-width: 0; margin: 0; padding: 0; accent-color: var(--ws-accent); }

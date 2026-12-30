@@ -33,6 +33,7 @@ const { registerNoteAi, listNotes } = require('./note-ai');
 const { registerNoteVersionsIpc } = require('./note-versions-ipc');
 const { createNoteChatStore } = require('./note-ai-history');
 const { createZenTaskStore } = require("./zentask");
+const { createInboxTriage } = require("./inbox-triage");
 const { createVaultRegistry, registerVaultIpc } = require("./vaults");
 const { registerPkbIpc } = require("./pkb-ipc");
 const { registerRobotVoice } = require("./robot-voice-window");
@@ -735,6 +736,41 @@ app.whenReady().then(() => {
     if (!githubNotes.trusted(event)) throw new Error('无效的文档信息请求');
     if (root !== workspaceStore.root) throw new Error('笔记库已变化，请重新打开笔记。');
     return workspaceStore.inspect(relativePath, content);
+  });
+  const inboxTriage = createInboxTriage({ aiService });
+  const triageContext = (event, root) => {
+    if (!githubNotes.trusted(event) || event.sender !== workspaceWindow?.webContents) throw new Error('无效的收件箱整理请求');
+    if (root !== workspaceStore.root) throw new Error('笔记库已变化，请重新打开收件箱整理。');
+    return workspaceStore;
+  };
+  ipcMain.handle('inboxTriage:list', (event, root) => inboxTriage.list(triageContext(event, root)));
+  ipcMain.handle('inboxTriage:suggest', (event, input = {}) => inboxTriage.suggest(triageContext(event, input.root), input));
+  ipcMain.handle('inboxTriage:cancel', (event, requestId) => {
+    if (typeof requestId === 'string' && requestId.startsWith('inbox-triage-')) inboxTriage.cancel(requestId);
+  });
+  ipcMain.handle('inboxTriage:apply', async (event, input = {}, generation) => {
+    githubNotes.assertWritable(generation);
+    const workspace = triageContext(event, input.root), tasks = zenTaskStore;
+    try {
+      return await inboxTriage.apply(workspace, input, {
+        assertAvailable: file => noteWindows.assertAvailable(workspace.root, file),
+        onRenamed: (from, to) => tasks.relocateNotes(from, to),
+        addTasks: inputs => tasks.addTasksBatch(inputs),
+      });
+    } finally {
+      refreshQuickNotes();
+      notifyWorkspaceChanged({ tasks: true });
+    }
+  });
+  ipcMain.handle('workspace:linkMention', async (event, input = {}, generation) => {
+    if (!githubNotes.trusted(event)) throw new Error('无效的链接请求');
+    githubNotes.assertWritable(generation);
+    if (input.root !== workspaceStore.root) throw new Error('笔记库已变化，请重新打开笔记。');
+    noteWindows.assertEditable(workspaceStore.root, input.source);
+    const result = await workspaceStore.linkMention(input.source, input.target);
+    refreshQuickNotes();
+    if (event.sender !== workspaceWindow?.webContents) notifyWorkspaceChanged();
+    return result;
   });
   ipcMain.handle("workspace:write", (_e, relativePath, content, generation) => {
     githubNotes.assertWritable(generation);

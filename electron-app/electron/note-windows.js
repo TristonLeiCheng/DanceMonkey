@@ -119,6 +119,13 @@ function createNoteWindows({ BrowserWindow, ipcMain, dialog, getWorkspace, rende
     if (!record) return false;
     record.win.show(); record.win.focus(); return true;
   });
+  /** Background edits must not race a document window that has the note open. */
+  function assertEditable(root, relativePath) {
+    const target = path.resolve(root, relativePath);
+    if ([...records.values()].some(record => path.resolve(record.workspace.root, record.path) === target)) {
+      throw new Error('该笔记正在独立窗口中打开，请先关闭那个窗口再添加链接。');
+    }
+  }
   function assertAvailable(root, relativePath) {
     const target = path.resolve(root, relativePath);
     if ([...records.values()].some(record => {
@@ -147,6 +154,14 @@ function createNoteWindows({ BrowserWindow, ipcMain, dialog, getWorkspace, rende
   ipcMain.handle('note:inspect', (event, content) => {
     const record = recordFor(event);
     return record.workspace.inspect(record.path, content);
+  });
+  ipcMain.handle('note:link-mention', async (event, source, generation) => {
+    assertWritable(generation);
+    const record = recordFor(event);
+    assertEditable(record.workspace.root, source);
+    const result = await record.workspace.linkMention(source, record.path);
+    changed(record.workspace.root);
+    return result;
   });
   ipcMain.handle('note:open-linked', (event, relativePath) => open(recordFor(event).workspace, relativePath));
   ipcMain.handle('note:write', (event, content, generation) => {
@@ -214,6 +229,6 @@ function createNoteWindows({ BrowserWindow, ipcMain, dialog, getWorkspace, rende
     if (record) { recordFor(event); return { workspace: record.workspace, path: record.path }; }
     return { workspace: getWorkspace() };
   }
-  return { windows, assertAvailable, openLocal, contextFor };
+  return { windows, assertAvailable, assertEditable, openLocal, contextFor };
 }
 module.exports = { createNoteWindows };

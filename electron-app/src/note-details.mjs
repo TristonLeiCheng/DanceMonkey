@@ -39,7 +39,7 @@ export function markup() {
       `<button type="button" data-details-tab="${tab}" aria-label="${title}" title="${title}" aria-controls="note-details-panel" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[tab]}</svg><span>${label}</span></button>`).join('')}</nav>`;
 }
 
-export function create({ host, path, root, getText, replaceText, inspect, save, openNote, ai = {}, history = null, onDraft = () => {} }) {
+export function create({ host, path, root, getText, replaceText, inspect, save, openNote, linkMention = null, ai = {}, history = null, onDraft = () => {} }) {
   const panel = host.querySelector('.note-details-panel'), rail = host.querySelector('.note-details-rail');
   const id = `${root}\0${path}`;
   const initial = model.splitMetadata(getText());
@@ -81,10 +81,33 @@ export function create({ host, path, root, getText, replaceText, inspect, save, 
     const resolved = incoming || item.status === 'resolved';
     return `<button type="button" class="note-details-link" ${resolved ? `data-details-path="${esc(item.path)}"` : 'disabled'}><strong>${esc(item.title || item.label || item.target)}</strong><small>${esc(item.path || item.target)}</small><span>${resolved ? (item.count > 1 ? `${item.count} 处引用` : '打开笔记 ↗') : item.status === 'ambiguous' ? '存在同名笔记，请使用完整路径' : '目标笔记尚未创建'}</span></button>`;
   }).join('') : '<p class="note-details-empty">暂无关联笔记</p>';
+  let linking = '';
+  const mentionRows = ({ items, total }) => items.length ? items.map(item => `<div class="note-mention">
+      <button type="button" class="note-details-link" data-details-path="${esc(item.path)}"><strong>${esc(item.title)}</strong><small>${esc(item.path)}</small>
+        <span class="note-mention-snippet">${esc(item.snippet.before)}<mark>${esc(item.snippet.match)}</mark>${esc(item.snippet.after)}</span>
+        <span>${item.count} 处提及</span></button>
+      ${linkMention ? `<button type="button" class="note-mention-link" data-mention-link="${esc(item.path)}" ${linking ? 'disabled' : ''} aria-label="在 ${esc(item.title)} 中添加指向本篇的链接">${linking === item.path ? '添加中…' : '添加链接'}</button>` : ''}
+    </div>`).join('') + (total > items.length ? `<p class="note-details-help">另有 ${total - items.length} 篇未显示。</p>` : '')
+    : '<p class="note-details-empty">没有发现未链接的提及</p>';
+  async function addMentionLink(source) {
+    if (linking || !linkMention) return;
+    linking = source; renderLinks();
+    try {
+      flush(); await save();
+      const result = await linkMention(source);
+      if (disposed) return;
+      linking = '';
+      await refresh();
+      message(`已在「${source.split('/').at(-1).replace(/\.(md|html)$/i, '')}」中添加 ${result.link}`);
+    } catch (error) { if (!disposed) { linking = ''; renderLinks(); message(error.message || '添加链接失败'); } }
+  }
   function renderLinks() {
     panel.querySelector('.note-details-content').innerHTML = `<p class="note-details-help">支持 [[笔记名]]、[[路径|显示名]] 和 Markdown 笔记链接。</p>
       <section><h3>引用当前笔记 <span>${data?.incoming.length ?? '…'}</span></h3>${data ? linkRows(data.incoming, true) : '<p class="note-details-empty">正在查找引用…</p>'}</section>
       <section><h3>当前笔记引用 <span>${data?.outgoing.length ?? '…'}</span></h3>${data ? linkRows(data.outgoing) : ''}</section>
+      ${data?.mentions ? `<section class="note-mentions"><h3>未链接的提及 <span>${data.mentions.total}</span></h3>
+        <p class="note-details-help">这些笔记提到了本篇的名称、标题或别名，但还没有链接。${linkMention ? '「添加链接」会把第一处提及改为 [[链接]]，修改前自动保存历史版本。' : ''}</p>
+        ${mentionRows(data.mentions)}</section>` : ''}
       ${data?.omitted || data?.unreadable ? `<p class="note-details-help">${data.omitted} 篇笔记超出扫描范围，${data.unreadable} 篇暂时无法读取；上方为当前可读取的结果。</p>` : ''}`;
   }
   // ---------- History ----------
@@ -196,6 +219,8 @@ export function create({ host, path, root, getText, replaceText, inspect, save, 
       const input = panel.querySelector('textarea'); input.value = `title: ${JSON.stringify(path.split('/').at(-1).replace(/\.(md|html)$/i, ''))}\ntags: []\naliases: []`;
       input.dispatchEvent(new Event('input')); input.focus(); return;
     }
+    const mention = event.target.closest('[data-mention-link]');
+    if (mention) { void addMentionLink(mention.dataset.mentionLink); return; }
     const link = event.target.closest('[data-details-path]');
     if (link) { try { await save(); if (!disposed) await openNote(link.dataset.detailsPath); } catch (error) { if (!disposed) message(error.message); } }
   };

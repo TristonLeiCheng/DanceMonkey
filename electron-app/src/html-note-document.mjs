@@ -76,6 +76,7 @@ export async function startHtmlDocument({ api, root, note }) {
   details = window.DMNoteDetails.create({ host: root.querySelector('.note-workarea'), path: note.path, root: note.root,
     getText: () => editor.text(), replaceText: text => editor.replace(text),
     inspect: text => api.note.inspect(text), save, openNote: path => api.note.openLinked(path),
+    linkMention: api.note.linkMention ? source => api.note.linkMention(source) : null,
     history: api.noteVersions ? { list: () => api.noteVersions.list({ root: note.root, path: note.path }),
       read: id => api.noteVersions.read({ root: note.root, path: note.path, id }),
       snapshot: reason => api.noteVersions.snapshot({ root: note.root, path: note.path, reason }),

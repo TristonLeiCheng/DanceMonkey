@@ -202,7 +202,7 @@ try {
   await evaluate(`document.querySelector('[data-appearance-cancel]').click()`);
   // Renaming a decorated parent must keep every descendant's individual appearance.
   for (const [from,to] of [['工作资料','工作归档'],['工作归档','工作资料']]) {
-    await evaluate(`${appearanceRow(from)}.querySelector('[data-action="rename"]').click();document.querySelector('.ws-dialog-input').value=${JSON.stringify(to)};document.querySelector('[data-dialog="confirm"]').click()`);
+    await evaluate(`${appearanceRow(from)}.querySelector('[data-action="tree-more"]').click();document.querySelector('.tree-menu [data-value="rename"]').click();document.querySelector('.ws-dialog-input').value=${JSON.stringify(to)};document.querySelector('[data-dialog="confirm"]').click()`);
     await waitFor(() => evaluate(`Boolean(${appearanceRow(to)})`), {process:electron});
     assert.equal(await evaluate(`${appearanceRow(to+'/会议记录/本周计划.md')}.querySelector('.tree-icon').textContent`), '👩🏽‍💻');
   }

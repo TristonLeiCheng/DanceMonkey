@@ -82,10 +82,9 @@ function resolveRelative(source, target) {
   return parts.join('/');
 }
 
-function buildRelations(files, currentPath) {
-  const notes = files.map(file => file.links ? file : parseNote(file));
+function createResolver(notes) {
   const byPath = new Map(notes.map(note => [key(note.path), note]));
-  const resolve = (source, link) => {
+  return (source, link) => {
     let target;
     try { target = decodeURIComponent(link.target.split(/[?#]/)[0]).trim(); } catch { target = ''; }
     if (!target) return null;
@@ -106,6 +105,11 @@ function buildRelations(files, currentPath) {
     return matches.length === 1 ? { ...link, path: matches[0].path, title: matches[0].title, status: 'resolved' }
       : { ...link, status: matches.length > 1 ? 'ambiguous' : 'missing' };
   };
+}
+
+function buildRelations(files, currentPath) {
+  const notes = files.map(file => file.links ? file : parseNote(file));
+  const resolve = createResolver(notes);
   const outgoing = new Map(), incoming = [];
   for (const note of notes) {
     let count = 0;
@@ -123,4 +127,101 @@ function buildRelations(files, currentPath) {
   return { outgoing: [...outgoing.values()], incoming };
 }
 
-module.exports = { splitMetadata, validateMetadata, replaceMetadata, extractLinks, parseNote, buildRelations };
+// ---------- Unlinked mentions ----------
+// A note "mentions" another when its text contains that note's file name, title
+// or an alias outside code, links and markup. Chinese has no word boundaries,
+// so CJK terms need two characters; Latin terms need three and whole words.
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
+const ASCII_WORD = /[A-Za-z0-9_]/;
+function mentionTerms(note) {
+  const values = [stem(note.path), note.title, ...(note.aliases || [])].map(value => String(value ?? '').normalize('NFC').trim());
+  const seen = new Set();
+  return values.filter(term => {
+    if (!term || /[[\]|\r\n]/.test(term) || seen.has(key(term))) return false;
+    seen.add(key(term));
+    return CJK.test(term) ? [...term].length >= 2 : term.length >= 3;
+  });
+}
+
+const ARTICLE_OPEN = /<article\s+class=["']dm-note["'][^>]*>/i;
+function maskedRanges(text, format) {
+  const ranges = [];
+  const add = (pattern) => { for (const match of text.matchAll(pattern)) ranges.push([match.index, match.index + match[0].length]); };
+  if (format === 'html') {
+    const open = ARTICLE_OPEN.exec(text), close = text.toLowerCase().lastIndexOf('</article>');
+    if (!open || close < open.index) return [[0, text.length]];
+    ranges.push([0, open.index + open[0].length], [close, text.length]);
+    add(/<(a|code|pre|script|style|kbd|samp)\b[^>]*>[\s\S]*?<\/\1\s*>/gi);
+    add(/<[^>]*>/g);
+    add(/&[#a-z0-9]+;/gi);
+  } else {
+    const body = splitMetadata(text).body;
+    ranges.push([0, text.length - body.length]);
+    add(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[^\n]*(?=\n|$)|$(?![\s\S]))/gm);
+    add(/(`+)[^`\n]*?\1/g);
+    add(/!?\[[^\]\n]*\]\([^)\n]*\)/g);
+    add(/^ {0,3}\[[^\]\n]+\]:.*$/gm);
+    add(/<[^>\n]+>/g);
+  }
+  add(/\[\[[^\]\n]*\]\]/g);
+  add(/\b(?:https?|ftp|file):\/\/[^\s<>)\]]+/gi);
+  return ranges;
+}
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Occurrences of `terms` in `text` that can safely become wiki links. */
+function findMentions(text, terms, format = 'md') {
+  const usable = terms.filter(term => format !== 'html' || !/[&<>"']/.test(term)).sort((a, b) => b.length - a.length);
+  if (!usable.length) return [];
+  const pattern = new RegExp(usable.map(term => `${ASCII_WORD.test(term[0]) ? '(?<![A-Za-z0-9_])' : ''}${escapeRegExp(term)}${ASCII_WORD.test(term.at(-1)) ? '(?![A-Za-z0-9_])' : ''}`).join('|'), 'giu');
+  const source = String(text).normalize('NFC');
+  if (source !== String(text)) return []; // Offsets must point into the file as stored.
+  const ranges = maskedRanges(source, format);
+  const result = [];
+  for (const match of source.matchAll(pattern)) {
+    const start = match.index, end = start + match[0].length;
+    if (ranges.some(([from, to]) => start < to && end > from)) continue;
+    result.push({ start, end, text: match[0] });
+  }
+  return result;
+}
+// The mention's own line, trimmed around it.
+function mentionSnippet(text, mention, radius = 28) {
+  const lineStart = text.lastIndexOf('\n', mention.start - 1) + 1;
+  const lineEnd = (text.indexOf('\n', mention.end) + 1 || text.length + 1) - 1;
+  const from = Math.max(lineStart, mention.start - radius), to = Math.min(lineEnd, mention.end + radius);
+  return { before: (from > lineStart ? '…' : '') + text.slice(from, mention.start).replace(/^[#>*\-\s]+/, '').replace(/\s+/g, ' '),
+    match: mention.text, after: text.slice(mention.end, to).replace(/\s+/g, ' ').trimEnd() + (to < lineEnd ? '…' : '') };
+}
+/** Notes that mention `currentPath` without linking to it (excluding notes that already link). */
+function unlinkedMentions(files, currentPath, { limit = 50 } = {}) {
+  const notes = files.map(file => file.links ? file : parseNote(file));
+  const current = notes.find(note => key(note.path) === key(currentPath));
+  if (!current) return { items: [], total: 0 };
+  const terms = mentionTerms(current);
+  const resolve = createResolver(notes);
+  const items = [];
+  for (const note of notes) {
+    if (note === current || typeof note.content !== 'string') continue;
+    if (note.links.some(link => key(resolve(note.path, link)?.path || '') === key(currentPath))) continue;
+    const found = findMentions(note.content, terms);
+    if (found.length) items.push({ path: note.path, title: note.title, count: found.length, snippet: mentionSnippet(note.content, found[0]) });
+  }
+  items.sort((a, b) => b.count - a.count || a.path.localeCompare(b.path, 'zh-CN'));
+  return { items: items.slice(0, limit), total: items.length, terms };
+}
+/** The shortest wiki link from `sourcePath` that resolves to `targetPath` and shows `label`. */
+function wikiLinkFor(files, sourcePath, targetPath, label) {
+  const notes = files.map(file => file.links ? file : parseNote(file));
+  const resolve = createResolver(notes);
+  const hits = target => key(resolve(sourcePath, { kind: 'wiki', target, label })?.path || '') === key(targetPath);
+  const bare = targetPath.replace(/\.(md|html)$/i, '');
+  const name = stem(targetPath);
+  for (const target of [label, name, `/${bare}`]) {
+    if (!hits(target)) continue;
+    return key(target) === key(label) && target === label ? `[[${label}]]` : `[[${target}|${label}]]`;
+  }
+  return null;
+}
+
+module.exports = { splitMetadata, validateMetadata, replaceMetadata, extractLinks, parseNote, buildRelations,
+  mentionTerms, findMentions, unlinkedMentions, wikiLinkFor };

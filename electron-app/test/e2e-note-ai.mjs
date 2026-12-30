@@ -310,8 +310,8 @@ try {
 
   // Move through the actual rename dialog, then rename its parent folder.
   async function relocateFromTree(from, name, parent, expected) {
-    const selector = `.tree-row[data-path=${JSON.stringify(from)}] [data-action="rename"]`;
-    await click(selector);
+    await click(`.tree-row[data-path=${JSON.stringify(from)}] [data-action="tree-more"]`);
+    await click('.tree-menu [data-value="rename"]');
     await wait(() => ev(`!!document.querySelector('.ws-parent-select')`));
     await ev(`(()=>{document.querySelector('.ws-dialog-input').value=${JSON.stringify(name)};document.querySelector('.ws-parent-select').value=${JSON.stringify(parent)};document.querySelector('[data-dialog="confirm"]').click();})()`);
     await wait(() => ev(`document.querySelector('.note-file-path')?.textContent.endsWith(${JSON.stringify(expected)})`));

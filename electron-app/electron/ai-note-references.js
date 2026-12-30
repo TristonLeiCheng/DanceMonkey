@@ -42,4 +42,4 @@ function readReferences(workspace, references = [], initialSources = []) {
   if (sources.reduce((sum, item) => sum + item.text.length, 0) > MAX_CONTEXT) throw new Error('引用内容合计超过 60,000 字符，请移除部分参考笔记。');
   return sources;
 }
-module.exports = { listNotes, assertReadable, readReferences };
+module.exports = { listNotes, assertReadable, readReferences, allowedPath };

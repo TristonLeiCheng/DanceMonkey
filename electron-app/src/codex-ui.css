@@ -185,6 +185,8 @@
 .ws-qa-ask input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--ws-line); border-radius: 8px; background: transparent; color: var(--ws-text); font: inherit; font-size: 13px; }
 .ws-qa-answer { flex: 1 1 auto; min-height: 80px; overflow: auto; font-size: 13.5px; line-height: 1.7; user-select: text; }
 .ws-qa-answer > :first-child { margin-top: 0; }
+/* `.ws-dialog strong` styles dialog titles as blocks; Markdown bold in answers stays inline. */
+.ws-qa-answer strong { display: inline; margin: 0; font-size: inherit; font-weight: 600; }
 .ws-qa-wait { color: var(--ws-muted); }
 .ws-qa-cite { display: inline-block; margin: 0 1px; padding: 0 5px; border: 1px solid var(--ws-line); border-radius: 5px; background: var(--ws-hover); color: var(--ws-text); font-size: 11px; line-height: 17px; cursor: pointer; vertical-align: 1px; }
 .ws-qa-sources { flex: none; max-height: 34%; overflow: auto; border: 1px solid var(--ws-line); border-radius: 10px; padding: 4px 6px; }

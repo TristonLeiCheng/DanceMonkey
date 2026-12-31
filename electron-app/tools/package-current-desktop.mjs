@@ -20,7 +20,14 @@ const activePets = Object.keys(expectedCatalog.animals).filter(id => !expectedCa
 assert.deepEqual(activePets.sort(), Object.keys(require('../electron/pet-model.js').ANIMALS).sort());
 assert.equal(expectedCatalog.animals['operator-rabbit'].retired, true);
 const directories = ['electron', 'src', 'assets', 'vendor', 'robot-voice'];
-const baselineTag = 'v3.23.0';
+const baselineTag = 'v3.23.1';
+// Runtime files deliberately removed since the baseline (v3.24.0 drops personas and their Outlook import).
+const removedSinceBaseline = new Set([
+  'electron/personas.js', 'electron/persona-ipc.js', 'electron/persona-sources.js', 'electron/persona-prompts.js', 'electron/persona-email.js',
+  'electron/outlook-auth.js', 'electron/outlook-mail.js', 'electron/outlook-import.js', 'electron/outlook-ipc.js',
+  'src/persona-manager.js', 'src/persona-demos.js', 'src/persona-profile.js', 'src/personas.css',
+  'vendor/distilly/LICENSE', 'vendor/distilly/README.md', 'vendor/distilly/correction-handler.md', 'vendor/distilly/persona-analyzer.md',
+]);
 function walk(folder) {
   return fs.readdirSync(path.join(root, folder), { withFileTypes: true }).flatMap(entry => {
     const file = `${folder}/${entry.name}`;
@@ -30,7 +37,11 @@ function walk(folder) {
 const files = [...directories.flatMap(walk), 'index.html', 'pet.html', 'package.json'];
 // The previous release is an explicit feature baseline, beyond the current branch.
 const baseline = execFileSync('git', ['ls-tree', '-r', '--name-only', baselineTag, ...directories.map(dir => `electron-app/${dir}`), 'electron-app/index.html', 'electron-app/pet.html'], { cwd: path.dirname(root), encoding: 'utf8' }).trim().split('\n');
-for (const file of baseline) assert.ok(files.includes(file.slice('electron-app/'.length)), `${baselineTag} runtime file lost: ${file}`);
+for (const file of baseline) {
+  const relative = file.slice('electron-app/'.length);
+  if (removedSinceBaseline.has(relative)) assert.ok(!files.includes(relative), `${relative} is listed as removed but still ships`);
+  else assert.ok(files.includes(relative), `${baselineTag} runtime file lost: ${file}`);
+}
 
 if (!process.argv.includes('--prepare-only')) {
   for (const arch of arches) execFileSync('npm', ['run', `package:mac:${arch}`], { cwd: root, stdio: 'inherit' });

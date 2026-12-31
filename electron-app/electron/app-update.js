@@ -6,6 +6,7 @@ const { spawn } = require("node:child_process");
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { fetchWithSystemProxy } = require("./system-proxy");
+const { recordUpdateFailure } = require("./app-update-diagnostics");
 
 const USER_AGENT = "DanceMonkey-Updater/1.0";
 
@@ -230,27 +231,36 @@ function validateElectronPayload(payloadRoot, exeName) {
   }
 }
 
+// Extract in-process: Windows tar / Expand-Archive differ between machines (or are blocked)
+// and failed without telling us why. Inside Electron, `fs` treats *.asar files as archives,
+// so the payload's resources/app.asar must be written through original-fs.
 function extractZip(packagePath, extractRoot) {
-  fs.mkdirSync(extractRoot, { recursive: true });
-  const { execFileSync } = require("node:child_process");
-  try {
-    execFileSync("tar", ["-xf", packagePath, "-C", extractRoot], {
-      windowsHide: true,
-      stdio: "ignore",
+  const yauzl = require("yauzl");
+  const out = process.versions.electron ? require("original-fs") : fs;
+  const root = path.resolve(extractRoot);
+  out.mkdirSync(root, { recursive: true });
+  return new Promise((resolve, reject) => {
+    yauzl.open(packagePath, { lazyEntries: true, validateEntrySizes: true }, (openError, zip) => {
+      if (openError) return reject(openError);
+      const fail = (error) => { zip.close(); reject(error); };
+      zip.on("error", fail);
+      zip.on("end", resolve);
+      zip.on("entry", (entry) => {
+        const target = path.resolve(root, entry.fileName);
+        if (target !== root && !target.startsWith(root + path.sep)) return fail(new Error(`升级包包含无效路径：${entry.fileName}`));
+        if (/\/$/.test(entry.fileName)) {
+          out.mkdirSync(target, { recursive: true });
+          return zip.readEntry();
+        }
+        out.mkdirSync(path.dirname(target), { recursive: true });
+        zip.openReadStream(entry, (streamError, stream) => {
+          if (streamError) return fail(streamError);
+          pipeline(stream, out.createWriteStream(target)).then(() => zip.readEntry(), fail);
+        });
+      });
+      zip.readEntry();
     });
-    return;
-  } catch {}
-  execFileSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-Command",
-      `Expand-Archive -LiteralPath '${packagePath.replace(/'/g, "''")}' -DestinationPath '${extractRoot.replace(/'/g, "''")}' -Force`,
-    ],
-    { windowsHide: true, stdio: "ignore" },
-  );
+  });
 }
 
 function buildUpdaterScript() {
@@ -363,7 +373,7 @@ function parseRepository(repository) {
   return value.replace(/^\/+|\/+$/g, "");
 }
 
-function createAppUpdateService({ getInstallDirectory, getCurrentVersion, isStartupEnabled, spawnUpdater = spawn }) {
+function createAppUpdateService({ getInstallDirectory, getCurrentVersion, getUserDataDirectory, isStartupEnabled, spawnUpdater = spawn }) {
   function buildCheckResult(manifest) {
     const currentVersionText = String(getCurrentVersion() || "0.0.0");
     const latestVersionText = String(manifest.version || "").trim();
@@ -464,27 +474,39 @@ function createAppUpdateService({ getInstallDirectory, getCurrentVersion, isStar
     const extractRoot = path.join(updateRoot, "payload");
     const scriptPath = path.join(updateRoot, "apply-update.ps1");
 
-    onProgress?.("正在下载更新包...");
-    await copySourceToFile(manifest.packageUrl, packagePath, onProgress);
-    if (manifest.sha256) {
-      onProgress?.("正在校验 SHA256...");
-      validateSha256(packagePath, manifest.sha256);
+    let stage = "download";
+    try {
+      onProgress?.("正在下载更新包...");
+      await copySourceToFile(manifest.packageUrl, packagePath, onProgress);
+      stage = "checksum";
+      if (manifest.sha256) {
+        onProgress?.("正在校验 SHA256...");
+        validateSha256(packagePath, manifest.sha256);
+      }
+      stage = "extract";
+      onProgress?.("正在解压更新包...");
+      await extractZip(packagePath, extractRoot);
+      stage = "payload";
+      const payloadRoot = resolvePayloadRoot(extractRoot, manifest.entryExe);
+      const exeName = detectEntryName(payloadRoot, manifest.entryExe);
+      validateElectronPayload(payloadRoot, exeName);
+      stage = "copy";
+      // Windows PowerShell 5.1 requires a BOM to reliably read non-ASCII scripts.
+      fs.writeFileSync(scriptPath, `\uFEFF${buildUpdaterScript()}`, { encoding: "utf8" });
+      return {
+        scriptPath,
+        sourceDirectory: payloadRoot,
+        installDirectory: getInstallDirectory(),
+        exeName,
+        updateStartupEntry: Boolean(isStartupEnabled?.()),
+      };
+    } catch (error) {
+      if (getUserDataDirectory) recordUpdateFailure(getUserDataDirectory(), stage, error, manifest.version);
+      else error.updateStage ||= stage;
+      // original-fs: Electron's fs would descend into the extracted app.asar instead of deleting it.
+      try { (process.versions.electron ? require("original-fs") : fs).rmSync(updateRoot, { recursive: true, force: true }); } catch {}
+      throw error;
     }
-    onProgress?.("正在解压更新包...");
-    extractZip(packagePath, extractRoot);
-    const payloadRoot = resolvePayloadRoot(extractRoot, manifest.entryExe);
-    const exeName = detectEntryName(payloadRoot, manifest.entryExe);
-    validateElectronPayload(payloadRoot, exeName);
-    // Windows PowerShell 5.1 requires a BOM to reliably read non-ASCII scripts.
-    fs.writeFileSync(scriptPath, `\uFEFF${buildUpdaterScript()}`, { encoding: "utf8" });
-
-    return {
-      scriptPath,
-      sourceDirectory: payloadRoot,
-      installDirectory: getInstallDirectory(),
-      exeName,
-      updateStartupEntry: Boolean(isStartupEnabled?.()),
-    };
   }
 
   function launchUpdaterAndRestart(launchInfo) {

@@ -89,7 +89,7 @@ function releaseClientFixture(release) {
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../electron/app-update.js"), "utf8"), {
     module, URL, Buffer, process,
-    require: (name) => name === "./system-proxy" ? { fetchWithSystemProxy: async () => ({ ok: true, json: async () => release }) } : require(name),
+    require: (name) => name === "./system-proxy" ? { fetchWithSystemProxy: async () => ({ ok: true, json: async () => release }) } : require(name.startsWith("./") ? path.join(__dirname, "../electron", name) : name),
   });
   return module.exports.createAppUpdateService({ getCurrentVersion: () => "3.5.0", getInstallDirectory: () => "" });
 }
@@ -112,4 +112,47 @@ test("GitHub release selects Mac architecture ZIP and retains its SHA256 digest"
 test("already-current release does not require an update asset for this platform", async () => {
   const client = releaseClientFixture({ tag_name: "v3.5.0", assets: [] });
   assert.equal((await client.checkForUpdateFromGitHub("owner/repo", "darwin-arm64")).isUpdateAvailable, false);
+});
+
+function zipTree(t, files) {
+  const root = temporaryTree();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, "src", name)), { recursive: true });
+    fs.writeFileSync(path.join(root, "src", name), text);
+  }
+  require("node:child_process").execFileSync("zip", ["-qr", path.join(root, "package.zip"), "."], { cwd: path.join(root, "src") });
+  return root;
+}
+
+test("Windows update extracts the package in-process and stages the nested app folder", async (t) => {
+  const root = zipTree(t, { "DanceMonkey-win32-x64/DanceMonkey.exe": "exe", "DanceMonkey-win32-x64/resources/app.asar": "asar" });
+  const service = createAppUpdateService({ getCurrentVersion: () => "3.0.0", getInstallDirectory: () => "C:\\DM", getUserDataDirectory: () => path.join(root, "user-data") });
+  const staged = await service.downloadAndStage({ version: "3.24.0", packageUrl: path.join(root, "package.zip"), entryExe: "DanceMonkey.exe" });
+  t.after(() => fs.rmSync(path.dirname(staged.scriptPath), { recursive: true, force: true }));
+  assert.equal(path.basename(staged.sourceDirectory), "DanceMonkey-win32-x64");
+  assert.equal(staged.exeName, "DanceMonkey.exe");
+  assert.equal(fs.readFileSync(path.join(staged.sourceDirectory, "resources", "app.asar"), "utf8"), "asar");
+});
+
+test("a failed Windows update records its stage in the update log and removes the download", async (t) => {
+  const root = zipTree(t, { "DanceMonkey-win32-x64/readme.txt": "no app here" });
+  const userData = path.join(root, "user-data");
+  const service = createAppUpdateService({ getCurrentVersion: () => "3.0.0", getInstallDirectory: () => "C:\\DM", getUserDataDirectory: () => userData });
+  const error = await service.downloadAndStage({ version: "3.24.0", packageUrl: path.join(root, "package.zip"), entryExe: "DanceMonkey.exe" }).catch(cause => cause);
+  assert.equal(error.updateStage, "payload");
+  const log = JSON.parse(fs.readFileSync(path.join(userData, "update-logs", "last-error.json"), "utf8"));
+  assert.equal(log.stage, "payload");
+  assert.equal(log.version, "3.24.0");
+  const updates = path.join(os.tmpdir(), "DanceMonkey", "updates");
+  assert.ok(!fs.readdirSync(updates).some(name => name.endsWith("-3.24.0") && fs.existsSync(path.join(updates, name, "package.zip"))));
+});
+
+test("a corrupt Windows update package fails at the extract stage", async (t) => {
+  const root = temporaryTree();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "package.zip"), "not a zip");
+  const service = createAppUpdateService({ getCurrentVersion: () => "3.0.0", getInstallDirectory: () => "C:\\DM", getUserDataDirectory: () => path.join(root, "user-data") });
+  const error = await service.downloadAndStage({ version: "3.24.1", packageUrl: path.join(root, "package.zip") }).catch(cause => cause);
+  assert.equal(error.updateStage, "extract");
 });

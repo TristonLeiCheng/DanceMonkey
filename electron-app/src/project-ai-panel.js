@@ -11,11 +11,6 @@
     ["本周重点", "如果这周只能重点推进两个项目，应该选哪两个？为什么？"],
   ];
   const PORTFOLIO = "__portfolio__";
-  const REVIEW_FOCUS = [
-    ["整体计划", "目标、完成标准和整体计划是否合理"],
-    ["进度风险", "进度风险、阻塞和应对办法"],
-    ["任务拆分", "任务拆分、优先级和时间安排"],
-  ];
   const SOURCES = [["tasks", "任务"], ["milestones", "里程碑"], ["updates", "进展记录"], ["notes", "笔记标题"]];
   const BRIEF = "\u0000brief";
   const FENCE = "```dm-actions";
@@ -62,7 +57,6 @@
     let briefError = "";
     let briefNotice = "";
     let briefSavedPath = "";
-    let reviewPicker = null;
     const saving = new Set();
 
     const available = () => Boolean(api.projectAi?.chat);
@@ -192,21 +186,19 @@
 
     function renderMessages(projectId, readOnly) {
       const scopeKey = projectId;
-      const reviewing = /^请人物分身「/.test((chats.get(projectId) || []).at(-1)?.content || "");
       const rows = [...(chats.get(projectId) || [])];
       const streaming = busyProject === projectId;
       if (streaming) rows.push({ role: "assistant", content: visibleText(streamingText), streaming: true });
       return rows.map((message, index) => {
         const assistant = message.role === "assistant";
         return `<article class="pm-ai-message ${assistant ? "assistant" : "user"} ${message.streaming ? "streaming" : ""}">
-          <div class="pm-ai-meta">${assistant ? (message.persona ? `${esc(message.persona)} · 人物分身审阅（AI 模拟）` : busyProject === projectId && message.streaming && reviewing ? "人物分身审阅中" : "项目助手") : "你"}</div>
+          <div class="pm-ai-meta">${assistant ? "项目助手" : "你"}</div>
           <div class="pm-ai-body" ${message.streaming ? "data-pm-ai-stream" : ""}>${assistant
             ? message.streaming && !message.content ? '<span class="pm-ai-thinking">正在阅读项目资料…</span>' : markdown(message.content)
             : esc(message.content).replaceAll("\n", "<br>")}</div>
           ${assistant && !message.streaming ? renderActions(message, index, readOnly) : ""}
           ${assistant && message.sources?.length ? `<div class="pm-ai-note-sources" aria-label="回答来源">${message.sources.map(source => `<button type="button" class="pm-button" data-module-action="pm-ai-source" data-id="${index}:${attr(source.id)}" title="${attr(source.path)}">[${esc(source.id)}] ${esc(source.title)}<small>${esc(source.path)}</small></button>`).join('')}</div>` : ''}
           ${!assistant && message.references?.length ? `<div class="pm-ai-sent-references">引用正文：${message.references.map(item => `${esc(item.title)}（${esc(item.path)}）`).join('、')}</div>` : ''}
-          ${assistant && message.citations?.length ? `<details class="pm-ai-citations"><summary>引用的人物资料 · ${message.citations.length}</summary>${message.citations.map((citation) => `<p><strong>[${esc(citation.id)}] ${esc(citation.title)}</strong><br>${esc(citation.excerpt)}</p>`).join("")}</details>` : ""}
           ${assistant && !message.streaming ? `<div class="pm-ai-actions"><button type="button" class="pm-ai-link" data-module-action="pm-ai-copy" data-id="${index}">复制</button>${saveControl(message.savedNote, saving.has(`${scopeKey}:${index}`), "pm-ai-save-note", index)}</div>` : ""}
         </article>`;
       }).join("");
@@ -230,8 +222,7 @@
       const prompts = PROMPTS.filter((_, index) => !readOnly || index < 3);
       return `<section class="pm-panel pm-ai">
         <div class="pm-panel-heading"><div><h2>项目 AI 助手</h2><p class="pm-muted">${readOnly ? "项目已归档，AI 只做分析，不提出修改。" : "根据本项目的实时数据回答。修改建议会列成操作卡片，确认后才会执行。"}</p></div>
-          <div class="pm-actions">${api.projectAi.personaReview && api.personas?.list ? `<button type="button" class="pm-button" data-module-action="pm-ai-review-open" ${busyProject ? "disabled" : ""}>人物分身审阅</button>` : ""}<button type="button" class="pm-button" data-module-action="pm-ai-clear" ${busyProject || !messages.length ? "disabled" : ""}>新对话</button></div></div>
-        ${renderReviewPicker(projectId)}
+          <div class="pm-actions"><button type="button" class="pm-button" data-module-action="pm-ai-clear" ${busyProject || !messages.length ? "disabled" : ""}>新对话</button></div></div>
         ${renderHistoryError(projectId)}
         <div class="pm-ai-context" role="group" aria-label="发送给 AI 的项目资料"><span class="pm-muted">每次提问会发送：</span><span class="pm-ai-chip is-fixed">项目概况</span>${chips}</div>
         <p class="pm-muted pm-ai-privacy">发送项目字段、任务信息和关联笔记标题；只有用 @ 选中的笔记才发送正文（已保存版本）。内容会提交到你配置的 AI 服务。${contextNote ? ` ${esc(contextNote)}。` : ""}</p>
@@ -397,52 +388,6 @@
       });
     }
 
-    function startReview(projectId) {
-      const picker = reviewPicker;
-      const persona = picker?.personas?.find((entry) => entry.id === picker.personaId);
-      if (!persona || picker.projectId !== projectId) return;
-      const focus = REVIEW_FOCUS[Number(picker.focus)] || REVIEW_FOCUS[0];
-      reviewPicker = null;
-      return runTurn(projectId, `请人物分身「${persona.name}」审阅这个项目，重点：${focus[1]}。`, {
-        restoreDraft: false,
-        failure: "人物审阅未完成，请重试。",
-        request: (own) => api.projectAi.personaReview({ requestId: own, projectId, personaId: persona.id, focus: focus[1] }),
-        toReply: (result) => {
-          const reply = { role: "assistant", content: result ? result.text : streamingText, persona: persona.name };
-          if (result?.citations?.length) reply.citations = result.citations.map(({ id, title, excerpt }) => ({ id, title, excerpt }));
-          return reply;
-        },
-      });
-    }
-
-    async function openReview(projectId) {
-      if (busyProject) return;
-      const startedIn = generation;
-      reviewPicker = { projectId, personas: null, personaId: "", focus: "0", error: "" };
-      rerender();
-      try {
-        const list = (await api.personas.list()).filter((entry) => entry.hasCard);
-        if (startedIn !== generation || reviewPicker?.projectId !== projectId) return;
-        reviewPicker.personas = list;
-        reviewPicker.personaId = list[0]?.id || "";
-      } catch (cause) {
-        if (startedIn === generation && reviewPicker) { reviewPicker.personas = []; reviewPicker.error = cleanError(cause, "读取人物分身失败"); }
-      }
-      if (startedIn === generation) rerender();
-    }
-
-    function renderReviewPicker(projectId) {
-      if (reviewPicker?.projectId !== projectId) return "";
-      const { personas, personaId, focus } = reviewPicker;
-      const body = !personas ? '<span class="pm-muted">正在读取人物分身…</span>'
-        : !personas.length ? `<span class="pm-muted">${esc(reviewPicker.error || "还没有已生成人物卡的人物分身。请先在「人物分身」中导入资料并保存人物卡。")}</span>`
-        : `<label>人物分身<select data-pm-review="persona">${personas.map((entry) => `<option value="${attr(entry.id)}" ${entry.id === personaId ? "selected" : ""}>${esc(entry.name)}</option>`).join("")}</select></label>
-           <label>审阅重点<select data-pm-review="focus">${REVIEW_FOCUS.map(([label], index) => `<option value="${index}" ${String(index) === focus ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
-           <button type="button" class="module-primary" data-module-action="pm-ai-review-start">开始审阅</button>`;
-      return `<div class="pm-ai-review" role="group" aria-label="人物分身审阅">${body}<button type="button" class="pm-button" data-module-action="pm-ai-review-close">取消</button>
-        <small class="pm-muted">会把项目概况、任务、里程碑和最近进展交给所选人物分身，以其判断方式审阅（AI 模拟，不代表本人）。不会写入人物的对话记录。</small></div>`;
-    }
-
     async function generateBrief() {
       if (busyProject || !api.projectAi?.brief) return;
       const startedIn = generation;
@@ -585,9 +530,6 @@
           rerender();
         }
       }
-      if (action === "pm-ai-review-open" && project) void openReview(projectId);
-      if (action === "pm-ai-review-close") { reviewPicker = null; rerender(); }
-      if (action === "pm-ai-review-start") { await load(projectId); void startReview(projectId); }
       if (action === "pm-ai-apply") await applyOne(projectId, messageIndex, actionIndex);
       if (action === "pm-ai-apply-all") {
         const actions = chats.get(projectId)?.[messageIndex]?.actions || [];
@@ -634,9 +576,7 @@
         box.onscroll = () => { follow = box.scrollHeight - box.scrollTop - box.clientHeight < 64; };
         if (follow) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
       }
-      scope.querySelectorAll("[data-pm-review]").forEach((select) => {
-        select.onchange = () => { if (!reviewPicker) return; if (select.dataset.pmReview === "persona") reviewPicker.personaId = select.value; else reviewPicker.focus = select.value; };
-      });
+
       const input = scope.querySelector(".pm-ai-input");
       if (!input) return;
       const pickerBox = scope.querySelector('.pm-ai-note-picker');
@@ -684,7 +624,6 @@
       briefError = "";
       briefNotice = "";
       briefSavedPath = "";
-      reviewPicker = null;
       saving.clear();
       unsubscribe?.();
       unsubscribe = null;

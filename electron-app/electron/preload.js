@@ -149,49 +149,6 @@ contextBridge.exposeInMainWorld("lumen", {
     saveNote: (input) => writeNotes("projectAi:saveNote", input),
     cancel: (requestId) => ipcRenderer.invoke("projectAi:cancel", requestId),
     extractNoteTasks: (payload) => ipcRenderer.invoke("projectAi:extractNoteTasks", payload),
-    personaReview: (payload) => ipcRenderer.invoke("projectAi:personaReview", payload),
-  },
-  personas: {
-    list: () => ipcRenderer.invoke("personas:list"),
-    get: (id) => ipcRenderer.invoke("personas:get", id),
-    create: (input) => ipcRenderer.invoke("personas:create", input),
-    updateProfile: (input) => ipcRenderer.invoke("personas:updateProfile", input),
-    addSources: (input) => ipcRenderer.invoke("personas:addSources", input),
-    importFiles: (input) => ipcRenderer.invoke("personas:importFiles", input),
-    importNotes: (input) => ipcRenderer.invoke("personas:importNotes", input),
-    removeSource: (input) => ipcRenderer.invoke("personas:removeSource", input),
-    generate: (input) => ipcRenderer.invoke("personas:generate", input),
-    saveCard: (input) => ipcRenderer.invoke("personas:saveCard", input),
-    chat: (input) => ipcRenderer.invoke("personas:chat", input),
-    newConversation: (input) => ipcRenderer.invoke("personas:newConversation", input),
-    selectConversation: (input) => ipcRenderer.invoke("personas:selectConversation", input),
-    deleteConversation: (input) => ipcRenderer.invoke("personas:deleteConversation", input),
-    restoreCard: (input) => ipcRenderer.invoke("personas:restoreCard", input),
-    remove: (input) => ipcRenderer.invoke("personas:remove", input),
-    cancel: (requestId) => ipcRenderer.invoke("personas:cancel", requestId),
-    onChunk: (cb) => {
-      const listener = (_event, payload) => cb(payload);
-      ipcRenderer.on("personas:chunk", listener);
-      return () => ipcRenderer.removeListener("personas:chunk", listener);
-    },
-    onProgress: (cb) => {
-      const listener = (_event, payload) => cb(payload);
-      ipcRenderer.on("personas:progress", listener);
-      return () => ipcRenderer.removeListener("personas:progress", listener);
-    },
-  },
-  outlook: {
-    status: () => ipcRenderer.invoke("outlook:status"),
-    configure: (input) => ipcRenderer.invoke("outlook:configure", input),
-    connect: () => ipcRenderer.invoke("outlook:connect"),
-    disconnect: () => ipcRenderer.invoke("outlook:disconnect"),
-    importAndGenerate: (input) => ipcRenderer.invoke("outlook:importAndGenerate", input),
-    cancel: (requestId) => ipcRenderer.invoke("outlook:cancel", requestId),
-    onProgress: (cb) => {
-      const listener = (_event, payload) => cb(payload);
-      ipcRenderer.on("outlook:progress", listener);
-      return () => ipcRenderer.removeListener("outlook:progress", listener);
-    },
   },
   screenshot: {
     quick: () => ipcRenderer.invoke("screenshot:quick"),

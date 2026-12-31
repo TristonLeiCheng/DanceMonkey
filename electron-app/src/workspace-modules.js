@@ -93,10 +93,6 @@
         if (slot) slot.innerHTML = githubUI.renderQuickButton();
       },
     });
-    const personaManager = window.DMPersonaManager?.create(api, {
-      esc, attr, rerender,
-      openSettings: () => handleAction("ai-settings"),
-    });
     const remindersUI = window.DMRemindersUI?.create(api, { esc, attr, rerender });
     const projectManager = window.DMProjectManager.create({
       api, esc, attr, rerender,
@@ -215,7 +211,6 @@
     }
 
     async function loadAll() {
-      await personaManager?.load();
       await Promise.all([loadZen(), loadLinks(), loadSync(), loadAi(), loadAppSettings(), remindersUI?.load()]);
       if (!unsubscribeSyncProgress && api.folderSync?.onProgress) {
         unsubscribeSyncProgress = api.folderSync.onProgress((payload) => {
@@ -637,7 +632,7 @@
           </section>` : ""}
           <section class="ws-settings-card ws-network-panel" ${panel("network")}>
             <h2>网络连接</h2>
-            <p class="ws-settings-desc">选择适合当前网络的连接方式。应用默认用于笔记同步、Outlook 和更新；AI 可单独选择，人物分身和截图分析与 AI 使用相同方式。</p>
+            <p class="ws-settings-desc">选择适合当前网络的连接方式。应用默认用于笔记同步和更新；AI 可单独选择，截图分析与 AI 使用相同方式。</p>
             <div class="ws-network-modes">
               <div class="ws-network-scope"><label>应用默认连接<select name="networkProxyMode">${option('system', s.networkProxyMode || 'system', '公司 / 系统默认')}${option('direct', s.networkProxyMode, '直连')}${option('manual', s.networkProxyMode, '手动代理')}</select></label><p class="ws-settings-desc">公司默认读取当前 macOS / Windows 系统代理及 PAC。直连跳过系统代理和代理环境变量。</p></div>
               <div class="ws-network-scope"><label>AI 连接方式<select name="aiNetworkMode">${option('direct', s.aiNetworkMode || 'direct', '直连')}${option('system', s.aiNetworkMode, '公司 / 系统默认')}${option('manual', s.aiNetworkMode, '手动代理')}${option('inherit', s.aiNetworkMode, '跟随应用默认')}</select></label><p class="ws-settings-desc">公司内网模型可选择直连；需要代理的模型可使用公司默认或下方固定代理。</p></div>
@@ -777,7 +772,6 @@
       if (section !== 'links') bookmarksUI?.deactivate();
       if (section === "reminders") return remindersUI?.render() || '<div class="module-empty">提醒模块未加载。</div>';
       if (section !== "settings") githubUI?.pause();
-      if (section === "personas") return personaManager?.render() || '<div class="module-empty">请在桌面版中使用人物分身。</div>';
       if (section === "ai") return renderAi();
       if (section === "settings") return renderAppSettings();
       if (section === "tasks") return renderTasks();
@@ -1560,7 +1554,6 @@
         };
       }
       remindersUI?.bind(scope);
-      personaManager?.bind(scope);
       projectManager.bind(scope);
       const taskFilterSelect = scope.querySelector("[data-task-filter]");
       if (taskFilterSelect) taskFilterSelect.onchange = () => { taskFilter = taskFilterSelect.value; rerender(); };

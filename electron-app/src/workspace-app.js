@@ -6,7 +6,6 @@
   const api = window.lumen || createBrowserApi();
   const SECTIONS = [
     ["ai", "AI"],
-    ["personas", "人物分身"],
     ["notes", "笔记"],
     ["tasks", "Zen Task"],
     ["projects", "项目"],
@@ -18,7 +17,6 @@
   // Icons for the left navigation rail (24×24, stroked).
   const SECTION_ICONS = {
     ai: '<path d="M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>',
-    personas: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.6c2.6-.2 4.5 1.4 5 4.4"/>',
     notes: '<path d="M6 3.5h9.5L19 7v13.5H6Z"/><path d="M15 3.5V7.5h4M9 11h7M9 14.5h7M9 18h4"/>',
     tasks: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="m8.5 12.2 2.4 2.4 4.8-5.1"/>',
     projects: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.2 4.5v15M14.8 4.5v15"/><path d="M5.8 8.5h1.4M11.3 8.5h1.4M11.3 11.5h1.4M16.8 8.5h1.4"/>',
@@ -34,7 +32,7 @@
 
   function sectionFromHash() {
     const part = location.hash.replace(/^#workspace\/?/, "").split("/")[0];
-    return ["ai", "personas", "notes", "tasks", "projects", "links", "sync", "reminders", "settings"].includes(part)
+    return ["ai", "notes", "tasks", "projects", "links", "sync", "reminders", "settings"].includes(part)
       ? part
       : "notes";
   }
@@ -619,8 +617,6 @@
       section === "reminders" ? "定时提醒" :
       section === "ai"
         ? "AI 问答"
-        : section === "personas"
-          ? "人物分身"
         : section === "tasks"
           ? "Zen Task"
           : section === "projects"
@@ -749,8 +745,6 @@
             ? (isHtmlActive() ? "HTML 笔记" : "Markdown")
             : section === "ai"
               ? "AI Chat"
-              : section === "personas"
-                ? "人物分身"
               : section === "tasks"
                 ? "Zen Task"
                 : section === "projects"
@@ -768,8 +762,6 @@
             ? activePath ? `${content.length} 字符` : `${window.DMNotesHome.filesFromTree(tree).length} 篇个人笔记`
             : section === "ai"
               ? "与快捷面板共用对话与配置"
-              : section === "personas"
-                ? "人物资料与对话独立保存"
               : section === "reminders"
                 ? "喝水、久坐与自定义桌面提醒"
               : section === "sync"

@@ -680,61 +680,10 @@ test("AI note tasks keep only real excerpts, drop duplicates, and protected note
   assert.equal(calls[0].temperature, 0.2);
 });
 
-test("brief headline is a plain first item, and persona reviews are labelled for the project model", () => {
+test("brief headline is a plain first item", () => {
   assert.equal(projectAi.briefHeadline("## 今日\n1. **官网改版**：催办[法务](x)\n2. 其他"), "官网改版：催办法务");
   assert.equal(projectAi.briefHeadline("没有需要关注的事项。"), "没有需要关注的事项。");
   assert.equal(projectAi.briefHeadline("- " + "很长".repeat(60), 10), "很长很长很长很长很长…");
-  const messages = projectAi.sanitizeMessages([{ role: "assistant", content: "缺回滚方案 [S1]", persona: " 评审者 ", citations: [{ id: "S1", title: "笔记", excerpt: "回滚", extra: "x" }] }]);
-  assert.equal(messages[0].persona, "评审者");
-  assert.deepEqual(messages[0].citations, [{ id: "S1", title: "笔记", excerpt: "回滚" }]);
-  assert.match(projectAi.modelMessages(messages)[0].content, /^\[人物分身「评审者」的审阅（AI 模拟）\]\n缺回滚方案/);
-});
-
-test("persona review picker lists personas with cards and records the review in the project conversation", async () => {
-  const harness = ui();
-  const { manager, settle, histories } = harness;
-  const reviews = [];
-  harness.api.personas = { list: async () => [{ id: "a", name: "评审者", hasCard: true }, { id: "b", name: "草稿人物", hasCard: false }] };
-  harness.api.projectAi.personaReview = async (payload) => { reviews.push(payload); return { success: true, name: "评审者", text: "缺回滚方案 [S1]", citations: [{ id: "S1", title: "评审笔记", excerpt: "上线前必须准备回滚方案", sourceId: "s" }] }; };
-  await manager.open("p1", "ai");
-  await settle();
-  await manager.handleAction("pm-ai-review-open", "");
-  await settle();
-  manager.render();
-  await settle();
-  let html = manager.render();
-  assert.match(html, /<option value="a" selected>评审者<\/option>/);
-  assert.doesNotMatch(html, /草稿人物/);
-  assert.match(html, /不代表本人/);
-  await manager.handleAction("pm-ai-review-start", "");
-  await settle();
-  assert.equal(reviews[0].projectId, "p1");
-  assert.equal(reviews[0].personaId, "a");
-  assert.equal(reviews[0].focus, "目标、完成标准和整体计划是否合理");
-  const saved = histories.get("p1");
-  assert.match(saved[0].content, /请人物分身「评审者」审阅这个项目/);
-  assert.equal(saved[1].persona, "评审者");
-  assert.equal(saved[1].citations[0].title, "评审笔记");
-  html = manager.render();
-  assert.match(html, /评审者 · 人物分身审阅（AI 模拟）/);
-  assert.match(html, /引用的人物资料 · 1/);
-  assert.doesNotMatch(html, /data-module-action="pm-ai-review-start"/, "picker closes after starting");
-});
-
-test("persona review picker explains when no persona has a card", async () => {
-  const harness = ui();
-  const { manager, settle } = harness;
-  harness.api.personas = { list: async () => [{ id: "b", name: "草稿人物", hasCard: false }] };
-  harness.api.projectAi.personaReview = async () => ({ success: true });
-  await manager.open("p1", "ai");
-  await settle();
-  await manager.handleAction("pm-ai-review-open", "");
-  await settle();
-  const html = manager.render();
-  assert.match(html, /还没有已生成人物卡的人物分身/);
-  assert.doesNotMatch(html, /pm-ai-review-start/);
-  await manager.handleAction("pm-ai-review-close", "");
-  assert.doesNotMatch(manager.render(), /pm-ai-review"/);
 });
 
 test("a turn never starts before the stored conversation has loaded, so history cannot be overwritten", async () => {

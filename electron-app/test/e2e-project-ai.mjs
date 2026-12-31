@@ -374,32 +374,7 @@ try {
   assert.equal(extracted.SourceNotePath, "20_Work/周会.md");
   assert.equal(extracted.SourceExcerpt, "张三下周三前把报价发给客户");
 
-  await evaluate(`(async()=>{
-    const created = await window.lumen.personas.create({ name: "严格评审", description: "关注上线风险" });
-    const withSource = await window.lumen.personas.addSources({ id: created.id, sources: [{ title: "评审笔记", kind: "note", text: "上线前必须准备回滚方案，否则不批准。" }] });
-    await window.lumen.personas.saveCard({ id: withSource.id, baseVersion: withSource.cardVersion, sourceRevision: withSource.sourceRevision,
-      card: { summary: "谨慎的评审者", knowledge: "上线流程", thinking: "先看风险", style: "直接", boundaries: "资料有限" } });
-  })()`);
   await click("#pm-tab-ai");
-  await waitFor(() => evaluate('Boolean(document.querySelector("[data-module-action=pm-ai-review-open]"))'), { process: electron });
-  await click("[data-module-action=pm-ai-review-open]");
-  await waitFor(() => evaluate('Boolean(document.querySelector("[data-module-action=pm-ai-review-start]"))'), { process: electron });
-  assert.match(await evaluate('document.querySelector("[data-pm-review=persona]").textContent'), /严格评审/);
-  await evaluate(`(()=>{const focus=document.querySelector('[data-pm-review="focus"]'); focus.value='1'; focus.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await screenshot(workspace, "12-review-picker");
-  await click("[data-module-action=pm-ai-review-start]");
-  await waitFor(() => evaluate('document.querySelector(".pm-ai-messages")?.textContent.includes("严格评审 · 人物分身审阅（AI 模拟）") && Boolean(document.querySelector("[data-module-action=pm-ai-send]"))'), { process: electron });
-  const reviewRequest = JSON.parse(requests.at(-1).messages[1].content);
-  assert.equal(reviewRequest.task, "review");
-  assert.equal(reviewRequest.reviewFocus, "进度风险、阻塞和应对办法");
-  assert.match(reviewRequest.projectMaterial, /# 项目：官网改版/);
-  assert.match(JSON.stringify(reviewRequest.retrievedEvidence), /回滚方案/);
-  assert.match(await evaluate('[...document.querySelectorAll(".pm-ai-citations")].at(-1).textContent'), /引用的人物资料 · 1/);
-  const personaDirectory = path.join(root, "user-data", "personas");
-  const personaData = JSON.parse(fs.readFileSync(path.join(personaDirectory, fs.readdirSync(personaDirectory).find((name) => name.endsWith(".json"))), "utf8"));
-  assert.equal(personaData.conversations.reduce((count, item) => count + item.messages.length, 0), 0, "the review is not written into persona chats");
-  await evaluate('document.querySelector(".pm-ai-messages").scrollTop = 1e6');
-  await screenshot(workspace, "13-review");
   await send("Emulation.setDeviceMetricsOverride", { width: 640, height: 720, deviceScaleFactor: 1, mobile: false });
   for (const theme of ["dark", "light"]) {
     await evaluate(`(()=>{localStorage.setItem('lumen-workspace-theme',${JSON.stringify(theme)});window.dispatchEvent(new StorageEvent('storage',{key:'lumen-workspace-theme',storageArea:localStorage}));})()`);

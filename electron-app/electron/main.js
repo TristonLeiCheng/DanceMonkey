@@ -41,12 +41,6 @@ const { createVaultRegistry, registerVaultIpc } = require("./vaults");
 const { registerPkbIpc } = require("./pkb-ipc");
 const { registerRobotVoice } = require("./robot-voice-window");
 const { createRobotActions } = require("./robot-voice-actions");
-const { createPersonaService } = require("./personas");
-const { registerPersonaIpc } = require("./persona-ipc");
-const { createOutlookAuth } = require("./outlook-auth");
-const { createOutlookMailClient } = require("./outlook-mail");
-const { createOutlookImporter } = require("./outlook-import");
-const { registerOutlookIpc } = require("./outlook-ipc");
 const platform = createPlatformAdapter();
 
 app.setName("DM");
@@ -393,18 +387,6 @@ app.whenReady().then(() => {
       onTaskAdded: () => notifyWorkspaceChanged({ tasks: true }),
     }),
   });
-  const personaService = createPersonaService({ userDataPath: app.getPath("userData"), aiService });
-  registerPersonaIpc({
-    ipcMain, dialog, BrowserWindow,
-    service: personaService,
-    trusted: githubNotes.trusted,
-    getWorkspace: () => workspaceStore,
-  });
-  const outlookAuth = createOutlookAuth({ directory: path.join(app.getPath("userData"), "outlook"),
-    safeStorage, openExternal: (url) => shell.openExternal(url), fetch: fetchWithSystemProxy });
-  const outlookImporter = createOutlookImporter({ auth: outlookAuth,
-    mail: createOutlookMailClient({ fetch: fetchWithSystemProxy }), personas: personaService });
-  registerOutlookIpc({ ipcMain, trusted: githubNotes.trusted, auth: outlookAuth, importer: outlookImporter });
   registerVaultIpc({
     ipcMain, dialog, BrowserWindow, registry: vaultRegistry,
     trusted: githubNotes.trusted,
@@ -658,8 +640,6 @@ app.whenReady().then(() => {
       reminderService?.stop();
       for (const controller of syncAbortControllers.values()) controller.abort();
       aiService.cancelAll();
-      personaService.cancelAll();
-      outlookImporter.cancelAll();
       await Promise.all([bookmarksSync.shutdown(), bookmarkCredentials.shutdown(), githubNotes.shutdown()]);
       while (syncAbortControllers.size || screenshotController.writing) {
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -927,7 +907,7 @@ app.whenReady().then(() => {
   ipcMain.handle("ai:cancel", (_event, requestId) => aiService.cancel(requestId));
   registerProjectAiIpc({
     ipcMain, trusted: githubNotes.trusted, getGeneration: () => githubNotes.generation,
-    assertWritable: (generation) => githubNotes.assertWritable(generation), aiService, personaService,
+    assertWritable: (generation) => githubNotes.assertWritable(generation), aiService,
     getWorkspace: () => workspaceStore, getZenStore: () => zenTaskStore, getChatStore: () => projectChatStore,
     getNoteChatStore: () => noteChatStore, listNotes, refreshQuickNotes: () => refreshQuickNotes(), getDesktopPet: () => desktopPet,
   });

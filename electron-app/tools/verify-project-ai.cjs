@@ -9,7 +9,6 @@ const { createLegacyConfig } = require("../electron/legacy-config");
 const { configureApplicationProxy } = require("../electron/system-proxy");
 const { createAiService } = require("../electron/ai");
 const { createZenTaskStore } = require("../electron/zentask");
-const { createPersonaService } = require("../electron/personas");
 const projectAi = require("../electron/project-ai");
 const model = require("../src/zen-model");
 
@@ -51,11 +50,6 @@ async function main() {
   try {
     seedVault(path.join(root, "vault"));
     const store = createZenTaskStore(path.join(root, "vault"));
-    const personas = createPersonaService({ userDataPath: path.join(root, "user-data"), aiService: ai });
-    let persona = await personas.create({ name: "严格评审", description: "关注上线风险" });
-    persona = await personas.addSources({ id: persona.id, sources: [{ title: "评审笔记", kind: "note", text: "上线前必须准备回滚方案，否则不批准。监控和告警要先就绪。" }] });
-    persona = await personas.saveCard({ id: persona.id, baseVersion: persona.cardVersion, sourceRevision: persona.sourceRevision,
-      card: { summary: "谨慎的评审者", knowledge: "上线流程", thinking: "先看风险再看收益", style: "直接、简短", boundaries: "资料有限" } });
     const chat = (systemPrompt, messages, extra = {}) => ai.chat({ requestId: `verify-${Date.now()}-${Math.random().toString(36).slice(2)}`, systemPrompt, messages, ...extra });
 
     const checks = {
@@ -101,11 +95,6 @@ async function main() {
         const text = await chat(projectAi.portfolioSystemPrompt(context.text), [{ role: "user", content: "哪些项目本周有风险？" }]);
         const split = projectAi.splitActions(text);
         return { ok: Boolean(split.display.trim()) && !split.found, detail: `${split.display.length} 字${split.found ? "，违规附带了操作块" : ""}` };
-      },
-      "人物分身审阅（引用标记）": async () => {
-        const context = projectAi.buildProjectContext(store.load(), "p1", { withIds: false });
-        const result = await personas.review({ id: persona.id, subject: "项目：官网改版", material: context.text, focus: "进度风险、阻塞和应对办法", requestId: `verify-review-${Date.now()}` });
-        return { ok: Boolean(result.text.trim()), detail: `${result.text.length} 字，有效引用 ${result.citations.length}${result.text.includes("来源未核实") ? "，含编造的引用标记" : ""}` };
       },
     };
 

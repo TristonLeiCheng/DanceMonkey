@@ -19,7 +19,6 @@ function harness(overrides = {}) {
     getGeneration: () => 7,
     assertWritable: (generation) => { calls.writable.push(generation); if (generation !== 7) throw new Error("笔记库正在同步"); },
     aiService: { chat: async (payload) => { calls.chat.push(payload); return "ok"; }, cancel: () => false },
-    personaService: { cancel: () => true, review: async () => ({ text: "审阅" }) },
     getWorkspace: () => ({ root: "/vault", createAiNote: (input) => ({ path: `AI 输出/${input.title}.md` }) }),
     getZenStore: () => zen,
     getChatStore: () => ({ get: (root, id) => [{ role: "user", content: `${root}:${id}` }], getBrief: (root, day) => ({ root, day }) }),
@@ -44,7 +43,7 @@ const preloadChannels = () => {
 test("every projectAi channel the preload exposes is registered through the guarded module, and main.js registers none directly", () => {
   const { channels } = harness();
   assert.deepEqual([...channels].sort(), preloadChannels());
-  assert.equal(channels.length, 16);
+  assert.equal(channels.length, 15);
   const main = fs.readFileSync(path.join(__dirname, "../electron/main.js"), "utf8");
   assert.doesNotMatch(main, /ipcMain\.handle\(\s*["']projectAi:/);
   assert.match(main, /registerProjectAiIpc\(\{/);
@@ -69,7 +68,7 @@ test("trusted main-frame requests still reach the stores, and writes keep the sy
   assert.equal(saved.linked, true);
   assert.throws(() => handlers.get("projectAi:applyAction")(events.trusted, "p1", { type: "create_task", title: "x" }, 3), /笔记库正在同步/);
   assert.deepEqual(calls.writable, [7, 3]);
-  assert.equal(await handlers.get("projectAi:cancel")(events.trusted, "persona-request"), true);
+  assert.equal(await handlers.get("projectAi:cancel")(events.trusted, "unknown-request"), false);
 });
 
 test("chat from a stale vault generation is refused without calling the model", async () => {

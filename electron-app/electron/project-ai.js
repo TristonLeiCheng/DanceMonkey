@@ -301,10 +301,6 @@ function sanitizeMessages(messages) {
       const actions = message.role === "assistant" ? storedActions(message.actions) : undefined;
       if (actions) clean.actions = actions;
       if (message.droppedActions > 0) clean.droppedActions = Math.min(99, Number(message.droppedActions) || 0);
-      if (message.role === "assistant" && typeof message.persona === "string" && message.persona.trim()) clean.persona = message.persona.trim().slice(0, 60);
-      if (message.role === "assistant" && Array.isArray(message.citations) && message.citations.length) {
-        clean.citations = message.citations.slice(0, 10).map((citation) => ({ id: String(citation?.id || "").slice(0, 8), title: String(citation?.title || "").slice(0, 200), excerpt: String(citation?.excerpt || "").slice(0, 300) }));
-      }
       if (message.role === "assistant" && typeof message.savedNote === "string" && /\.(md|html)$/i.test(message.savedNote) && message.savedNote.length < 500) clean.savedNote = message.savedNote;
       return clean;
     })
@@ -317,8 +313,7 @@ function modelMessages(messages) {
   return sanitizeMessages(messages).map((message) => {
     const notes = (message.actions || []).map((action) => `${action.summary || action.type}（${STATE_LABEL[action.state] || "待确认"}）`);
     const linked = withLinks(message.content, message.sources || []);
-    const content = message.persona ? `[人物分身「${message.persona}」的审阅（AI 模拟）]\n${linked}` : linked;
-    return { role: message.role, content: notes.length ? `${content}\n\n[操作建议：${notes.join("；")}]` : content };
+    return { role: message.role, content: notes.length ? `${linked}\n\n[操作建议：${notes.join("；")}]` : linked };
   });
 }
 

@@ -11,7 +11,7 @@ const ORIGIN_ERROR = "此操作只能从 DM 主窗口发起。";
  *
  * Stores change when the vault switches, so they are passed as getters.
  */
-function registerProjectAiIpc({ ipcMain, trusted, getGeneration, assertWritable, aiService, personaService,
+function registerProjectAiIpc({ ipcMain, trusted, getGeneration, assertWritable, aiService,
   getWorkspace, getZenStore, getChatStore, getNoteChatStore, listNotes, refreshQuickNotes = () => {},
   getDesktopPet = () => null, localDay = () => model.localDate(new Date()) }) {
   const channels = [];
@@ -116,26 +116,12 @@ function registerProjectAiIpc({ ipcMain, trusted, getGeneration, assertWritable,
     const linked = [...new Set([...(project.LinkedNotes || []), note.path])];
     return { path: note.path, linked: true, state: zen.updateProject(input.projectId, { linkedNotes: linked }) };
   });
-  handle("projectAi:cancel", (_event, requestId) => aiService.cancel(requestId) || personaService.cancel(requestId));
+  handle("projectAi:cancel", (_event, requestId) => aiService.cancel(requestId));
   handle("projectAi:extractNoteTasks", async (_event, payload = {}) => {
     try {
       return { success: true, ...await projectAi.extractNoteTasks(aiService, getZenStore().load(), payload) };
     } catch (error) {
       return { success: false, error: error?.message || "AI 提取失败" };
-    }
-  });
-  handle("projectAi:personaReview", async (event, payload = {}) => {
-    const requestId = payload.requestId;
-    try {
-      const state = getZenStore().load();
-      const project = state.projects.find((entry) => (entry.Id ?? entry.id) === payload.projectId);
-      if (!project) throw new Error("项目不存在，可能已被删除或笔记库已切换。");
-      const context = projectAi.buildProjectContext(state, payload.projectId, { include: { tasks: true, milestones: true, updates: true, notes: false }, maxChars: 9000, withIds: false });
-      const result = await personaService.review({ id: payload.personaId, subject: `项目：${project.Name ?? project.name}`.slice(0, 200),
-        material: context.text, focus: String(payload.focus || "").slice(0, 500), requestId }, stream(event, requestId));
-      return { success: true, ...result };
-    } catch (error) {
-      return { success: false, error: error?.message || "人物审阅失败" };
     }
   });
   handle("projectAi:brief:get", () => getChatStore().getBrief(getWorkspace().root, localDay()));

@@ -250,15 +250,7 @@ function createAiService(configStore) {
     return true;
   }
 
-  // Multi-call tasks keep the same provider and model even if another window
-  // changes the application's AI settings while the task is in progress.
-  function createSession() {
-    const config = { ...configStore.read() };
-    return { getSettings: () => publicSettings(config), cancel,
-      chat: (payload, onChunk) => chat(payload, onChunk, config) };
-  }
-
-  return { getSettings, saveSettings, chat, analyzeImage, cancel, createSession,
+  return { getSettings, saveSettings, chat, analyzeImage, cancel,
     cancelAll: () => { for (const controller of active.values()) controller.abort(); } };
 }
 

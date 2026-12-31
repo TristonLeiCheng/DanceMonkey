@@ -20,8 +20,8 @@ const activePets = Object.keys(expectedCatalog.animals).filter(id => !expectedCa
 assert.deepEqual(activePets.sort(), Object.keys(require('../electron/pet-model.js').ANIMALS).sort());
 assert.equal(expectedCatalog.animals['operator-rabbit'].retired, true);
 const directories = ['electron', 'src', 'assets', 'vendor', 'robot-voice'];
-const baselineTag = 'v3.23.1';
-// Runtime files deliberately removed since the baseline (v3.24.0 drops personas and their Outlook import).
+const baselineTag = 'v3.24.0';
+// Runtime files deliberately removed since the baseline (v3.24.0 dropped personas and their Outlook import).
 const removedSinceBaseline = new Set([
   'electron/personas.js', 'electron/persona-ipc.js', 'electron/persona-sources.js', 'electron/persona-prompts.js', 'electron/persona-email.js',
   'electron/outlook-auth.js', 'electron/outlook-mail.js', 'electron/outlook-import.js', 'electron/outlook-ipc.js',
